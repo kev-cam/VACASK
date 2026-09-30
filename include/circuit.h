@@ -507,6 +507,9 @@ public:
     void partitionInstances(size_t n);
 
     bool evalAndLoad(CommonData& commons, EvalSetup* evalSetup, LoadSetup* loadSetup, bool (*deviceSelector)(Device*), ErrorConsumer& errors);
+
+    bool evalAndLoadSerial(CommonData& commons, EvalSetup* evalSetup, LoadSetup* loadSetup, bool (*deviceSelector)(Device*), ErrorConsumer& errors);
+    bool evalAndLoadParallel(CommonData& commons, EvalSetup* evalSetup, LoadSetup* loadSetup, ErrorConsumer& errors);
     
     // Simulator options (Parameterized class with simulator options core)
     // IStruct<SimulatorOptions>& simulatorOptions() { return simOptions; };
@@ -653,6 +656,14 @@ private:
 
     // Annotated solutions (for nodesets, ics, and hb-assisted hb)
     std::unordered_map<Id, AnnotatedSolution> solutionRepository;
+
+    // Per-device and per-thread statistics (used in parallel evaluation)
+    std::vector<size_t> threadDevEvalLoadCalls;
+    RealVector threadDevEvalLoadTimes;
+
+    // Per-thread error stacks and Status instances (used in parallel evaluation)
+    std::vector<ErrorStack> threadErrorStack;
+    std::vector<Status> threadStatus;
 
     // Instance partitioning for parallel evaluation
     std::vector<InstanceSequencePointer> evalPartitioning;

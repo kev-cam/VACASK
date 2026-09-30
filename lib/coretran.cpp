@@ -572,7 +572,7 @@ bool TranCore::evalAndLoadWrapper(EvalSetup& evalSetup, LoadSetup& loadSetup, Er
     }
     
     // Handle abort right now, finish and stop are handled outside NR loop
-    if (evalSetup.requests.abort) {
+    if (evalSetup.data.requests.abort) {
         if (circuit.simulatorOptions().core().tran_debug>0) {
             Simulator::dbg() << "Abort requested during evaluation.\n";
         }
@@ -1085,12 +1085,12 @@ CoreCoroutine TranCore::coroutine(bool continuePrevious, ErrorConsumer& errors) 
     bool stopFlag = false;
     bool finishFlag = false;
     if (params.icmode==icmodeOp) {
-        finishFlag |= opCore_.solver().evalSetup().requests.finish;
-        stopFlag |= opCore_.solver().evalSetup().requests.stop;
+        finishFlag |= opCore_.solver().evalSetup().data.requests.finish;
+        stopFlag |= opCore_.solver().evalSetup().data.requests.stop;
     }
-    finishFlag |= esInit.requests.finish;
+    finishFlag |= esInit.data.requests.finish;
     finishFlag |= extFinish;
-    stopFlag |= esInit.requests.stop;
+    stopFlag |= esInit.data.requests.stop;
     stopFlag |= syncStop;
     if (finishFlag) {
         if (debug && extFinish) {
@@ -1129,7 +1129,7 @@ CoreCoroutine TranCore::coroutine(bool continuePrevious, ErrorConsumer& errors) 
 
     // Retrieve next breakpoint, take into account stop time and start time
     // Ignore breakpoints <=0
-    double nextBreakPoint = esInit.nextBreakPoint;
+    double nextBreakPoint = esInit.data.nextBreakPoint;
     updateBreakPoint(nextBreakPoint, params.stop, 0.0);
     updateBreakPoint(nextBreakPoint, params.start, 0.0);
     if (syncHook) {
@@ -1142,7 +1142,7 @@ CoreCoroutine TranCore::coroutine(bool continuePrevious, ErrorConsumer& errors) 
 
     // Need to store last accepted point's boundStep value
     // so that we can apply it when timepoint is rejected
-    acceptedBoundStep = esInit.boundStep;
+    acceptedBoundStep = esInit.data.boundStep;
 
     // Initial timestep equals stop time
     auto h0 = params.stop;
@@ -1160,8 +1160,8 @@ CoreCoroutine TranCore::coroutine(bool continuePrevious, ErrorConsumer& errors) 
     }
     // Limit by maxFreq (tran_ffmax*period/2)
     // Maybe get rid of this
-    if (options.tran_ffmax>0 && esInit.maxFreq>0) { 
-        h0 = std::min(h0, options.tran_ffmax/(2*esInit.maxFreq));
+    if (options.tran_ffmax>0 && esInit.data.maxFreq>0) { 
+        h0 = std::min(h0, options.tran_ffmax/(2*esInit.data.maxFreq));
     }
     // Limit by onTimestepAccepted() bound
     if (stepBound0>0) {
@@ -1178,8 +1178,8 @@ CoreCoroutine TranCore::coroutine(bool continuePrevious, ErrorConsumer& errors) 
         h0 = std::min(h0, options.tran_fbr*breakDelta);
     }
     // Limit by initial boundStep
-    if (esInit.boundStep>0) {
-        h0 = std::min(h0, esInit.boundStep);
+    if (esInit.data.boundStep>0) {
+        h0 = std::min(h0, esInit.data.boundStep);
     }
 
     // Scale by tran_fs
@@ -1479,9 +1479,9 @@ CoreCoroutine TranCore::coroutine(bool continuePrevious, ErrorConsumer& errors) 
         }
 
         // Next break point assuming tSolve will be accepted,
-        nextBreakPoint = nrSolver.evalSetup().nextBreakPoint;
-        auto boundStep = nrSolver.evalSetup().boundStep;
-        auto discontinuity = nrSolver.evalSetup().discontinuity;
+        nextBreakPoint = nrSolver.evalSetup().data.nextBreakPoint;
+        auto boundStep = nrSolver.evalSetup().data.boundStep;
+        auto discontinuity = nrSolver.evalSetup().data.discontinuity;
         // Update breakpoint with stop and start time, ignore breakpoints <= tSolve
         // tsolve=tk+hk>0 because tk>=0 and hk>0. 
         updateBreakPoint(nextBreakPoint, params.stop, tSolve);
@@ -1536,8 +1536,8 @@ CoreCoroutine TranCore::coroutine(bool continuePrevious, ErrorConsumer& errors) 
         // Limit by maxFreq (tran_ffmax*period/2)
         // Maybe get rid of this
         // Use esInit's computed maxFreq value
-        if (options.tran_ffmax>0 && esInit.maxFreq>0) { 
-            hmax = std::min(hmax, options.tran_ffmax/(2*esInit.maxFreq));
+        if (options.tran_ffmax>0 && esInit.data.maxFreq>0) { 
+            hmax = std::min(hmax, options.tran_ffmax/(2*esInit.data.maxFreq));
         }
 
         // Assume strong SDE convergence
@@ -2021,13 +2021,13 @@ CoreCoroutine TranCore::coroutine(bool continuePrevious, ErrorConsumer& errors) 
             // at converged iterations (we assume that this means accepted timepoints in transient analysis).
             // A finish requested by the external sources' world (co-simulation)
             // is handled the same way: this point is accepted, the analysis ends.
-            if (nrSolver.evalSetup().requests.finish || extFinish) {
+            if (nrSolver.evalSetup().data.requests.finish || extFinish) {
                 if (debug) {
                     Simulator::dbg() << (extFinish ? "Finishing analysis on request of external sources.\n" : "Finishing analysis on request.\n");
                 }
                 finished = true;
                 co_yield CoreState::Finished;
-            } else if (nrSolver.evalSetup().requests.stop || syncStop) {
+            } else if (nrSolver.evalSetup().data.requests.stop || syncStop) {
                 if (debug) {
                     Simulator::dbg() << "Stoppings analysis on request.\n";
                 }

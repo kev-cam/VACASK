@@ -162,6 +162,16 @@ void setCpuCount(int n) {
 #endif
 }
 
+int cpuIndex() {
+#ifdef OPENMP_ENABLED
+    return omp_get_thread_num();
+#else
+    // Without OpenMP there is one thread (cpuCount() is 1), it has index 0.
+    // Per-thread data is indexed with this value, so it must be a valid index.
+    return 0;
+#endif
+}
+
 void setBlasCpuCount(int n) {
     openblas_set_num_threads(n);
 }

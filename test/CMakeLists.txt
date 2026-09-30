@@ -68,6 +68,35 @@ macro(prepare_skippable_netlist_test simfile)
     )
 endmacro()
 
+# A netlist test repeated with more than one CPU (-n). Instance evaluation then
+# goes through Circuit::evalAndLoadParallel(), which collects evaluation
+# results, errors, and device statistics in per-thread structures and merges
+# them afterwards. Results must not depend on the CPU count, so an existing
+# netlist is reused together with its checks. The test gets its own name and
+# working directory so that it can run alongside the single CPU one.
+# Without OpenMP the simulator clamps the CPU count to 1 (with a warning) and
+# the test repeats the serial run.
+macro(prepare_ncpu_netlist_test simfile ncpu)
+    set(ncpu_testname "${simfile}.ncpu${ncpu}")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${ncpu_testname}")
+    foreach(item IN ITEMS ${TEST_DEPENDENCIES})
+        file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/${item} DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/${ncpu_testname}")
+    endforeach()
+
+    add_test(NAME "${ncpu_testname}"
+        COMMAND $<TARGET_FILE:sim> -n ${ncpu} -dp "${CMAKE_CURRENT_SOURCE_DIR}/${simfile}"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${ncpu_testname}"
+    )
+
+    # Same environment/timeout convention as prepare_netlist_test()
+    set_tests_properties(
+        "${ncpu_testname}" PROPERTIES
+        ENVIRONMENT
+        "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR};SIM_TEST=yes;OPENBLAS_NUM_THREADS=1"
+        TIMEOUT 20
+    )
+endmacro()
+
 macro(prepare_failure_test simfile expected_error)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${simfile}")
     add_test(NAME "${simfile}"
@@ -207,6 +236,10 @@ prepare_netlist_test(test_hbnoise3.sim)
 prepare_netlist_test(test_pnoise1.sim)
 prepare_netlist_test(test_pnoise2.sim)
 prepare_netlist_test(test_pnoise3.sim)
+# Evaluation with per-thread data (limiting flag, breakpoints, step bounds)
+prepare_ncpu_netlist_test(test_op.sim 2)
+prepare_ncpu_netlist_test(test_diode.sim 2)
+prepare_ncpu_netlist_test(test_tran.sim 2)
 # Foreign-format include dispatch: a native deck that pulls its devices from a
 # SPICE-dialect file via `include`. Only meaningful when the Rust parser is
 # compiled in.
