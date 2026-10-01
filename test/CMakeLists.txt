@@ -69,9 +69,10 @@ macro(prepare_skippable_netlist_test simfile)
 endmacro()
 
 # A netlist test repeated with more than one CPU (-n). Instance evaluation then
-# goes through Circuit::evalAndLoadParallel(), which collects evaluation
-# results, errors, and device statistics in per-thread structures and merges
-# them afterwards. Results must not depend on the CPU count, so an existing
+# goes through Circuit::evalAndLoadParallel(), which evaluates batches of
+# instances in OpenMP threads, collects evaluation results, errors, and device
+# statistics in per-thread structures and merges them afterwards. Loading stays
+# in one thread. Results must not depend on the CPU count, so an existing
 # netlist is reused together with its checks. The test gets its own name and
 # working directory so that it can run alongside the single CPU one.
 # Without OpenMP the simulator clamps the CPU count to 1 (with a warning) and
@@ -240,6 +241,11 @@ prepare_netlist_test(test_pnoise3.sim)
 prepare_ncpu_netlist_test(test_op.sim 2)
 prepare_ncpu_netlist_test(test_diode.sim 2)
 prepare_ncpu_netlist_test(test_tran.sim 2)
+# Instances are evaluated in batches spread across threads. With four threads
+# the batch boundaries fall between the builtin devices (several of them with a
+# single instance, one with none) and inside a model with several instances
+# (the resistors), every instance must still be evaluated exactly once.
+prepare_ncpu_netlist_test(test_ctlsrc.sim 4)
 # Foreign-format include dispatch: a native deck that pulls its devices from a
 # SPICE-dialect file via `include`. Only meaningful when the Rust parser is
 # compiled in.

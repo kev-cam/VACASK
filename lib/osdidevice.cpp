@@ -503,65 +503,54 @@ bool OsdiDevice::evalAndLoad(Circuit& circuit, CommonData& commons, EvalSetup* e
         }
     }
 
-    if constexpr(devacct) {
-        novh++;
-    }
-
     // Load-only pass reads instance data that is no longer in cache, prefetch it
     bool prefetch = loadSetup && !evalSetup;
 
-    size_t m1, m2, i1, i2;
-    if (from!=Device::EvalPtr::begin) {
-        m1 = from.model;
-        i1 = from.instance;
-    } else {
-        m1 = 0;
-        i1 = 0;
-    }
-    if (to!=Device::EvalPtr::end) {
-        m2 = to.model;
-        i2 = to.instance;
-    } else {
-        m2 = models().size();
-        i2 = 0;
-    }
-    for(size_t iMod=m1; iMod<m2; iMod++) {
+    // Sweep from (from.model, from.instance) up to, but not including (to.model, to.instance)
+    // For prevents from falling off the cliff
+    auto nMod = models().size();
+    for(size_t iMod=from.model; iMod<nMod; iMod++) {
         auto& model = models()[iMod];
-        if (model->instanceCount()==0) {
-            continue;
-        }
-        size_t ii1 = (iMod==m1) ? i1 : 0;
-        size_t ii2 = (iMod==m2) ? i2 : (model->instances().size());
-        auto& insts = model->instances();
-        for(size_t iInst=ii1; iInst<ii2; iInst++) {
-            if (prefetch) {
-                // Instance object two ahead (first two lines hold model, flags, core pointer)
-                if (iInst+2<ii2) {
-                    auto p = reinterpret_cast<const char*>(insts[iInst+2]);
-                    prefetchRead(p);
-                    prefetchRead(p+cacheLineSize);
+        if (model->instanceCount()>0) {
+            auto& insts = model->instances();
+            size_t i1 = (from.model==iMod) ? from.instance : 0;
+            size_t i2 = (to.model==iMod) ? (to.instance) : (insts.size());
+            // For prevents from falling off the cliff
+            i2 = std::min(insts.size(), i2);
+            for(size_t iInst=i1; iInst<i2; iInst++) {
+                if (prefetch) {
+                    // Instance object two ahead (first two lines hold model, flags, core pointer)
+                    if (iInst+2<i2) {
+                        auto p = reinterpret_cast<const char*>(insts[iInst+2]);
+                        prefetchRead(p);
+                        prefetchRead(p+cacheLineSize);
+                    }
+                    // Core data one ahead (its instance object was prefetched in previous iteration)
+                    if (iInst+1<i2) {
+                        auto c = static_cast<const char*>(static_cast<OsdiInstance*>(insts[iInst+1])->core());
+                        for(auto off : loadPrefetchOffsets_) {
+                            prefetchRead(c+off);
+                        }
+                    }
                 }
-                // Core data one ahead (its instance object was prefetched in previous iteration)
-                if (iInst+1<ii2) {
-                    auto c = static_cast<const char*>(static_cast<OsdiInstance*>(insts[iInst+1])->core());
-                    for(auto off : loadPrefetchOffsets_) {
-                        prefetchRead(c+off);
+                auto& instance = insts[iInst];
+                if (evalSetup && !static_cast<OsdiInstance*>(instance)->evalCore(circuit, commons, simInfo, *evalSetup, errors)) {
+                    return false;
+                }
+                if (loadSetup) {
+                    auto lst = static_cast<OsdiInstance*>(instance)->loadCore(circuit, commons, *loadSetup, errors);
+                    if (!lst) {
+                        return false;
                     }
                 }
             }
-            auto& instance = insts[iInst];
-            if (evalSetup && !static_cast<OsdiInstance*>(instance)->evalCore(circuit, commons, simInfo, *evalSetup, errors)) {
-                return false;
-            }
-            if (loadSetup) {
-                auto lst = static_cast<OsdiInstance*>(instance)->loadCore(circuit, commons, *loadSetup, errors);
-                if (!lst) {
-                    return false;
-                }
-            }
+        }
+        // Just finished with the last model, exit
+        if (to.model==iMod) {
+            break;
         }
     }
-    
+
     return true;
 }
 

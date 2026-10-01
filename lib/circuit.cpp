@@ -12,6 +12,7 @@
 #include "introspection.h"
 #include "simulator.h"
 #include "devbuiltins.h"
+#include "extsource.h"
 #include "common.h"
 
 
@@ -448,6 +449,9 @@ void Circuit::clear() {
         it.get()->clearModelList();
     }
 
+    // Invalidate instance partitioning
+    evalPartitioning.clear();
+
     // No need to clear entity lists under models
     // as they have been deleted with them. 
     // An exception to this are subcircuit models because they were not deleted. 
@@ -685,6 +689,8 @@ const Instance* Circuit::findInstance(Id name) const {
 }
 
 bool Circuit::buildEntityLists(Status& s) {
+    // Entity lists change, invalidate instance partitioning
+    evalPartitioning.clear();
     for(auto& it : devices) {
         it.get()->clearModelList();
     }
@@ -1421,8 +1427,11 @@ bool Circuit::evalAndLoad(CommonData& commons, EvalSetup* evalSetup, LoadSetup* 
     }
 
     bool retval;
-    if (Simulator::nCpu()>1 && evalSetup && !deviceSelector) {
-        // Do parallel run only if we have more than 1 CPU, no device selector, and we are evaluating
+    if (Simulator::nCpu()>1 && evalSetup && !deviceSelector && ExtSource::count()==0) {
+        // Do parallel run only if we have more than 1 CPU, no device selector, and we are evaluating.
+        // Externally driven sources (co-simulation) call into a foreign library at evaluation.
+        // Its callbacks were never promised to be reentrant or callable from a thread other
+        // than the one running the analysis, so evaluation stays serial while any of them is alive.
         retval = evalAndLoadParallel(commons, evalSetup, loadSetup, errors);
     } else {
         // Serial run
@@ -1486,16 +1495,41 @@ bool Circuit::evalAndLoadSerial(CommonData& commons, EvalSetup* evalSetup, LoadS
 
 bool Circuit::evalAndLoadParallel(CommonData& commons, EvalSetup* evalSetup, LoadSetup* loadSetup, ErrorConsumer& errors) {
     // Enable accounting on device basis
-    size_t ndx = 0;
-    Accounting::Timepoint td0;
+    auto tdEval = Accounting::wclk();
 
     // Initialize thread data
-    if (!evalSetup->initializeThreads()) {
+    if (!evalSetup->initializeThreads(Simulator::nCpu())) {
         return false;
     }
 
-    // Number of available CPUs
-    auto availableCpus = cpuCount();
+    // Compute number of batches
+    size_t oversubscribe = 5;
+    size_t nBatches = Simulator::nCpu()*oversubscribe;
+
+    // Too many batches, reduce oversubscribe, minimum is 1
+    if (nBatches>primitiveInstanceCount()) {
+        // Decrease oversubscribe
+        auto newOversubscribe = primitiveInstanceCount()/Simulator::nCpu();
+        if (newOversubscribe<1) {
+            newOversubscribe = 1;
+        }
+        nBatches = Simulator::nCpu()*newOversubscribe;
+        // If we have more CPUs than batches, just leave some CPUs without work.
+    }
+
+    // Do we have correct instance partitioning?
+    // There is one less partition than entries due to sentinel
+    // Partitioner creates at most one partition per instance
+    // The partitioning is dropped whenever the entity lists are rebuilt.
+    // A circuit without primitive instances has none (nothing to evaluate).
+    auto expectedPartitions = std::min(nBatches, primitiveInstanceCount());
+    if (evalPartitioning.size()==0 || evalPartitioning.size()-1!=expectedPartitions) {
+        // No, partition now, uniform partitioning
+        partitionInstances(nBatches);
+    }
+
+    // Number of threads in parallel evaluation
+    auto availableCpus = Simulator::nCpu();
 
     // Prepare and clear error stacks and statuses
     auto usingErrorStack = errors.isErrorStack();
@@ -1527,56 +1561,17 @@ bool Circuit::evalAndLoadParallel(CommonData& commons, EvalSetup* evalSetup, Loa
         tables_.accounting().devEvalLoadCalls.resize(nSlots, 0);
         tables_.accounting().devEvalLoadTimes.resize(nSlots, 0);
         // Measure overhead
-        td0 = Accounting::wclk();
+        auto td0 = Accounting::wclk();
         tables_.accounting().devEvalLoadTimes.back() += Accounting::wclkDelta(td0);
         tables_.accounting().devEvalLoadCalls.back()++;
     }
 
-    // The device loop is not split across threads yet, it runs in the calling thread.
-    // That thread works the way every thread of the parallel loop will:
-    // it clears and marks its own EvalSetup slot, collects errors in its own
-    // error stack/status, and counts in its own statistics slots.
-    // Everything is merged into the common structures after the loop.
-    evalSetup->clearThreadInstanceFlags();
-    evalSetup->clearThreadBounds();
-    evalSetup->markThreadUsed();
-
-    auto thread = cpuIndex();
-    ErrorConsumer threadErrors = usingErrorStack ? ErrorConsumer(threadErrorStack[thread]) : ErrorConsumer(threadStatus[thread]);
-    auto threadOrigin = thread*nSlots;
-
-    bool retval = true;
-    bool first = true;
-    for(auto& dev : devices) {
-        // Skip first device (this is always the Hierarchical device)
-        // Will save some time
-        if (first) {
-            first = false;
-            if constexpr(devacct) {
-                ndx++;
-            }
-            continue;
-        }
-        auto* devPtr = dev.get();
-        if (devPtr->instanceCount()==0)  {
-            // Do nothing
-        } else {
-            if constexpr(devacct) {
-                td0 = Accounting::wclk();
-            }
-            if (!devPtr->evalAndLoad(*this, commons, evalSetup, loadSetup, threadErrors)) {
-                retval = false;
-                break;
-            }
-            if constexpr(devacct) {
-                threadDevEvalLoadTimes[threadOrigin+ndx] += Accounting::wclkDelta(td0);
-                threadDevEvalLoadCalls[threadOrigin+ndx]++;
-            }
-        }
-        if constexpr(devacct) {
-            ndx++;
-        }
-    }
+    // Sweep through partitioning in parallel (in ciromp.cpp, compiled with OpenMP).
+    // Instances are only evaluated there. Every thread uses its own EvalSetup slot
+    // (cleared by initializeThreads()), collects errors in its own error stack/status,
+    // and counts in its own statistics slots.
+    // Everything is merged into the common structures after the sweep.
+    bool retval = evalPartitions(commons, evalSetup, usingErrorStack);
 
     // Merge thread data into data
     evalSetup->merge(commons);
@@ -1602,6 +1597,39 @@ bool Circuit::evalAndLoadParallel(CommonData& commons, EvalSetup* evalSetup, Loa
                 tables_.accounting().devEvalLoadTimes[j] += threadDevEvalLoadTimes[origin+j];
             }
         }
+    }
+
+    // Time evaluation only
+    tables_.accounting().acctNew.teval += Accounting::wclkDelta(tdEval);
+
+    // Eval failed, exit
+    if (!retval) {
+        return false;
+    }
+
+    // Now do loading, always in the calling thread and in device order
+    // because instances add their contributions to shared matrix and vector entries
+    if (loadSetup) {
+        auto tl0 = Accounting::wclk();
+        bool first = true;
+        for(auto& dev : devices) {
+            // Skip first device (this is always the Hierarchical device)
+            // Will save some time
+            if (first) {
+                first = false;
+                continue;
+            }
+            auto* devPtr = dev.get();
+            if (devPtr->instanceCount()==0)  {
+                // Do nothing
+            } else {
+                if (!devPtr->evalAndLoad(*this, commons, nullptr, loadSetup, errors)) {
+                    retval = false;
+                    break;
+                }
+            }
+        }
+        tables_.accounting().acctNew.tload += Accounting::wclkDelta(tl0);
     }
 
     return retval;

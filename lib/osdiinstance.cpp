@@ -1359,7 +1359,13 @@ bool OsdiInstance::evalCore(Circuit& circuit, CommonData& commons, OsdiSimInfo& 
             evalSetup.threadData().limitingApplied = true;
             setFlags(Flags::LimitingApplied);
         } else {
-            evalSetup.threadData().limitingApplied = false;
+            // A serial sweep leaves the evalSetup flag at the value of the instance evaluated last.
+            // That depends on the evaluation order, which a parallel sweep does not have. There the
+            // flag is sticky: set if limiting was applied to any instance (ORed across the instances
+            // of a thread here, across threads in EvalSetup::merge()).
+            if (!evalSetup.parallel) {
+                evalSetup.threadData().limitingApplied = false;
+            }
             clearFlags(Flags::LimitingApplied);
         }
 

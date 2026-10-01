@@ -1,5 +1,7 @@
 #include <algorithm>
+#include <atomic>
 #include "circuit.h"
+#include "simulator.h"
 #include "common.h"
 
 namespace NAMESPACE {
@@ -87,6 +89,63 @@ void Circuit::partitionInstances(size_t n) {
 
     // End sentinel, one past the last real instance
     evalPartitioning.emplace_back(ndev, 0, 0);
+}
+
+// Evaluation across cores. Assumes
+// - all thread structures are in place
+// - instance partitioning is up to date
+// - structure merging is done by the caller
+bool Circuit::evalPartitions(CommonData& commons, EvalSetup* evalSetup, bool usingErrorStack) {
+    // Entries are batch boundaries, the last one is the end sentinel.
+    // Without primitive instances there is no partitioning and nothing to evaluate.
+    if (evalPartitioning.size()<2) {
+        return true;
+    }
+    auto nDev = devices.size();
+    // Per-device statistics slots of one thread, last one is for overhead
+    auto nSlots = nDev+1;
+    auto nPart = evalPartitioning.size()-1;
+    // Shared failure flag, relaxed ordering suffices (only a hint to stop early)
+    std::atomic<bool> failed {false};
+    // Use -n threads (per-thread structures are sized for this count).
+    // Not set globally via omp_set_num_threads(), that one is reserved for OpenBLAS (-b).
+    int nThreads = Simulator::nCpu();
+    #pragma omp parallel for schedule(dynamic, 1) num_threads(nThreads)
+    for(decltype(nPart) i=0; i<nPart; i++) {
+        // After a failure skip remaining batches (no break allowed in omp for)
+        if (failed.load(std::memory_order_relaxed)) {
+            continue;
+        }
+        // Batch i starts at entry i and ends right before entry i+1
+        auto from = evalPartitioning[i];
+        auto to = evalPartitioning[i+1];
+        auto dev1 = from.device;
+        auto dev2 = to.device;
+        // Each time we process a batch in a thread we mark that thread as used
+        evalSetup->markThreadUsed();
+        // Per-thread error consumer
+        auto thread = cpuIndex();
+        ErrorConsumer threadErrors = usingErrorStack ? ErrorConsumer(threadErrorStack[thread]) : ErrorConsumer(threadStatus[thread]);
+        // The end sentinel refers to a device past the last one, iDev never reaches it
+        for(size_t iDev=dev1; !failed.load(std::memory_order_relaxed) && iDev<nDev && iDev<=dev2; iDev++) {
+            auto fromEv = (iDev==dev1) ? Device::EvalPtr(from.model, from.instance) : Device::EvalPtr::begin;
+            auto toEv = (iDev==dev2) ? Device::EvalPtr(to.model, to.instance) : Device::EvalPtr::end;
+            auto* devPtr = devices[iDev].get();
+            // Thread-private timepoint
+            Accounting::Timepoint tdDev;
+            if constexpr(devacct) {
+                tdDev = Accounting::wclk();
+            }
+            if (!devPtr->evalAndLoad(*this, commons, evalSetup, nullptr, threadErrors, fromEv, toEv)) {
+                failed.store(true, std::memory_order_relaxed);
+            }
+            if constexpr(devacct) {
+                threadDevEvalLoadTimes[thread*nSlots+iDev] += Accounting::wclkDelta(tdDev);
+                threadDevEvalLoadCalls[thread*nSlots+iDev]++;
+            }
+        }
+    }
+    return !failed.load();
 }
 
 }

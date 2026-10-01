@@ -104,22 +104,20 @@ bool Simulator::setup(
     }
 #endif
 
-    // Is this a serial run?
-    if ((ncpu==1) && (blasNcpu==1)) {
-        // Force 1 OMP thread so no time is wasted by spinning unused threads
-        setCpuCount(1);
-    }
+    // Number of CPUs OpenMP offers, must be read before the OpenBLAS CPU count is set
+    // because that changes what OpenMP reports. Read it only at the first call,
+    // setup() can be called repeatedly.
+    static const int detectedNcpu = openmpCpuCount();
 
-    // CPU count (OpenMP)
+    // CPU count (OpenMP), our parallel regions use it explicitly
     if (ncpu<=0) {
         // Autodetect CPU count
-        ncpu_ = cpuCount();
+        ncpu_ = detectedNcpu;
     } else {
-        // Set manually, do not limit OpenMP to this number
         ncpu_ = ncpu;
     }
 
-    // CPU count (OpenBLAS)
+    // CPU count (OpenBLAS), also sets OpenMP default thread count which OpenMP OpenBLAS follows
     if (blasNcpu>0) {
         setBlasCpuCount(blasNcpu);
     }
