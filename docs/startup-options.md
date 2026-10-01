@@ -78,6 +78,26 @@ factorization are cheap and thread synchronization dominates, so the serial
 default often wins. Do not set `--ncpu` above the number of physical cores.
 Measure with `print stats`.
 
+### OpenMP environment
+
+For best performance set the following OpenMP environment variables before
+starting VACASK:
+
+| Variable | Value | Effect |
+|----------|-------|--------|
+| `OMP_PROC_BIND` | `close` | Pins each thread to a fixed place, with places assigned next to each other. Threads do not migrate between cores. |
+| `OMP_PLACES` | `cores` | One place per physical core, so two threads never share the hyperthreads of one core. |
+
+```text
+OMP_PROC_BIND=close OMP_PLACES=cores vacask -n 4 circuit.sim
+```
+
+By default idle threads spin for a while before they sleep. When the serial
+work between parallel regions is long, or other processes compete for the
+cores, setting `OMP_WAIT_POLICY=passive` may help. Idle threads then sleep
+immediately instead of burning CPU time, at the cost of a few microseconds per
+parallel region to wake them. Measure both settings with `print stats`.
+
 Builds without OpenMP run everything on one thread, and both options have no
 effect.
 
