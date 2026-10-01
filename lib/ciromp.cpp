@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <atomic>
+#include <stdexcept>
 #include "circuit.h"
 #include "simulator.h"
 #include "common.h"
@@ -7,10 +8,11 @@
 namespace NAMESPACE {
 
 void Circuit::partitionInstances(size_t n) {
-    evalPartitioning.clear();
-    if (n<=0) {
-        return;
+    if (n==0) {
+        // An empty partitioning would silently skip evaluation
+        throw std::logic_error("Instance partitioning requires at least one slot.");
     }
+    evalPartitioning.clear();
 
     // Count all instances, skip Hierarchical device
     auto ndev = deviceCount();
