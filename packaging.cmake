@@ -33,11 +33,11 @@ else()
 endif()
 
 # Python wheel (scikit-build): device sources, docs, and binaries
-# go into the pyvacask package directory
+# go into the vacask package directory
 if(SKBUILD)
-    set(source_directory "pyvacask/src")
-    set(docs_directory "pyvacask/doc")
-    set(VACASK_BIN_DIR "pyvacask/bin")
+    set(source_directory "vacask/src")
+    set(docs_directory "vacask/doc")
+    set(VACASK_BIN_DIR "vacask/bin")
 else()
     set(VACASK_BIN_DIR "bin")
 endif()
@@ -48,14 +48,14 @@ if(SKBUILD)
     set(VACASK_VERSION "${SKBUILD_PROJECT_VERSION}")
 
     configure_file(
-        "${CMAKE_CURRENT_SOURCE_DIR}/pyvacask/src/pyvacask/_version.py.in"
-        "${CMAKE_CURRENT_BINARY_DIR}/pyvacask/_version.py"
+        "${CMAKE_CURRENT_SOURCE_DIR}/python/src/vacask/_version.py.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/vacask/_version.py"
         @ONLY
     )
 
     install(
-        FILES "${CMAKE_CURRENT_BINARY_DIR}/pyvacask/_version.py"
-        DESTINATION pyvacask
+        FILES "${CMAKE_CURRENT_BINARY_DIR}/vacask/_version.py"
+        DESTINATION vacask
     )
 endif()
 
@@ -87,12 +87,14 @@ foreach(item IN ITEMS ${OSDI_FILES})
     )
 endforeach()
 
-# Library: sample configuration file (all directives commented out)
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/config" DESTINATION "${PROGRAM_LIB_DIR}"
-	FILE_PERMISSIONS ${install_permissions_file}
-	DIRECTORY_PERMISSIONS ${install_permissions_directory}
-    FILES_MATCHING PATTERN "*.toml"
-)
+if (NOT SKBUILD)
+    # Library: sample configuration file (all directives commented out)
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/config" DESTINATION "${PROGRAM_LIB_DIR}"
+        FILE_PERMISSIONS ${install_permissions_file}
+        DIRECTORY_PERMISSIONS ${install_permissions_directory}
+        FILES_MATCHING PATTERN "*.toml"
+    )
+endif()
 
 # Library: simulator includes
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/inc" DESTINATION "${PROGRAM_LIB_DIR}"
@@ -101,12 +103,19 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/inc" DESTINATION "${PROGRAM_LIB_D
     FILES_MATCHING PATTERN "*.inc"
 )
 
-# Library: python files
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/python" DESTINATION "${PROGRAM_LIB_DIR}"
-	FILE_PERMISSIONS ${install_permissions_file}
-	DIRECTORY_PERMISSIONS ${install_permissions_directory}
-    FILES_MATCHING PATTERN "*.py" PATTERN "*.tcl"
-)
+# Library: python helper scripts. The sources live in the vacask package
+# (python/src/vacask), but they are installed flat into <lib>/python where
+# the simulator adds them to PYTHONPATH (e.g. 'from rawfile import rawread').
+# In a Python wheel they are already part of the vacask package.
+if (NOT SKBUILD)
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/python/src/vacask/" DESTINATION "${PROGRAM_LIB_DIR}/python"
+        FILE_PERMISSIONS ${install_permissions_file}
+        DIRECTORY_PERMISSIONS ${install_permissions_directory}
+        FILES_MATCHING PATTERN "*.py" PATTERN "*.tcl"
+        REGEX "/src/vacask/(__init__|helpers)\\.py$" EXCLUDE
+        PATTERN "__pycache__" EXCLUDE
+    )
+endif()
 
 # License
 install(FILES "LICENSE" DESTINATION "${docs_directory}"
@@ -120,19 +129,21 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/docs" DESTINATION "${docs_directo
     FILES_MATCHING PATTERN "*.md"
 )
 
-# Demo files
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/demo" DESTINATION "${docs_directory}"
-	FILE_PERMISSIONS ${install_permissions_file}
-	DIRECTORY_PERMISSIONS ${install_permissions_directory}
-    PATTERN "CMakeLists.txt" EXCLUDE
-)
+if (NOT SKBUILD)
+    # Demo files
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/demo" DESTINATION "${docs_directory}"
+        FILE_PERMISSIONS ${install_permissions_file}
+        DIRECTORY_PERMISSIONS ${install_permissions_directory}
+        PATTERN "CMakeLists.txt" EXCLUDE
+    )
 
-# Test files
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/test" DESTINATION "${docs_directory}"
-	FILE_PERMISSIONS ${install_permissions_file}
-	DIRECTORY_PERMISSIONS ${install_permissions_directory}
-    PATTERN "CMakeLists.txt" EXCLUDE
-)
+    # Test files
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/test" DESTINATION "${docs_directory}"
+        FILE_PERMISSIONS ${install_permissions_file}
+        DIRECTORY_PERMISSIONS ${install_permissions_directory}
+        PATTERN "CMakeLists.txt" EXCLUDE
+    )
+endif()
 
 
 if(${SIM_PLATFORM} STREQUAL "Windows")

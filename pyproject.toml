@@ -3,7 +3,7 @@ requires = ["scikit-build-core", "pybind11"]
 build-backend = "scikit_build_core.build"
 
 [project]
-name = "pyvacask"
+name = "vacask"
 authors = [
   { name="Arpad Buermen", email="arpad.burmen@fe.uni-lj.si" },
 ]
@@ -32,7 +32,7 @@ testpaths = [
 ]
 
 [tool.scikit-build]
-wheel.packages = ["pyvacask/src/pyvacask"]
+wheel.packages = ["python/src/vacask"]
 
 [[tool.dynamic-metadata]]
 provider = "scikit_build_core.metadata.setuptools_scm"
