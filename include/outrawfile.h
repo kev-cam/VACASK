@@ -35,10 +35,10 @@ public:
     OutputRawfile(const std::string& baseName, Output::SourcesList& sources, Flags f=Flags::Binary|Flags::Padded);
     ~OutputRawfile();
 
-    virtual bool prologue(ErrorConsumer& errors);
-    virtual bool addPoint(ErrorConsumer& errors);
-    virtual bool epilogue(ErrorConsumer& errors);
-    virtual bool remove(Status& s=Status::ignore);
+    bool prologue(ErrorConsumer& errors) override;
+    bool addPoint(ErrorConsumer& errors) override;
+    bool epilogue(ErrorConsumer& errors) override;
+    bool remove(Status& s=Status::ignore) override;
 
 private:
     std::streampos pointCountPos;
