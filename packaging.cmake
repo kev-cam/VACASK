@@ -42,6 +42,23 @@ else()
     set(VACASK_BIN_DIR "bin")
 endif()
 
+# Python wheel (scikit-build): generate _version.py from the version
+# scikit-build-core extracted from git (tags of the form _<version number>)
+if(SKBUILD)
+    set(VACASK_VERSION "${SKBUILD_PROJECT_VERSION}")
+
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/pyvacask/src/pyvacask/_version.py.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/pyvacask/_version.py"
+        @ONLY
+    )
+
+    install(
+        FILES "${CMAKE_CURRENT_BINARY_DIR}/pyvacask/_version.py"
+        DESTINATION pyvacask
+    )
+endif()
+
 string(TOLOWER "${SIM_PLATFORM}" lowercase_platform)
 
 # Executables
