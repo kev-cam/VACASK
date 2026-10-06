@@ -25,6 +25,10 @@ is built with the multithreaded SuperLU backend, that solver is the default for
 these analyses. Every other analysis uses the `klu` solver, which ignores both
 options below.
 
+Builds without OpenMP have no multithreaded SuperLU, so nothing there can use
+more than one thread. There `--ncpu` values above `1` are clamped to `1` with a
+startup warning.
+
 There are two independent thread counts:
 
 - `--ncpu` (`-n`): threads the SuperLU factorization (`pdgstrf`) spawns.

@@ -88,6 +88,22 @@ bool Simulator::setup(
 
     startupPath_ = std::filesystem::current_path().string();
 
+#ifndef OPENMP_ENABLED
+    // Without OpenMP nothing runs on more than one thread (the multithreaded
+    // SuperLU backend is not built), so nCpu() must never exceed 1. Anything
+    // that sizes or indexes per-thread data by it would otherwise go out of
+    // bounds. Clamp first so everything below sees the effective count.
+    if (ncpu>1) {
+        // Report the clamp once, setup() can be called repeatedly
+        static bool clampReported = false;
+        if (!clampReported) {
+            wrn() << "Built without OpenMP, clamping CPU request of " << ncpu << " to 1.\n";
+            clampReported = true;
+        }
+        ncpu = 1;
+    }
+#endif
+
     // Is this a serial run?
     if ((ncpu==1) && (blasNcpu==1)) {
         // Force 1 OMP thread so no time is wasted by spinning unused threads
