@@ -32,16 +32,26 @@ else()
     set(docs_directory "share/doc/${PROGRAM_NAME}")
 endif()
 
+# Python wheel (scikit-build): device sources, docs, and binaries
+# go into the pyvacask package directory
+if(SKBUILD)
+    set(source_directory "pyvacask/src")
+    set(docs_directory "pyvacask/doc")
+    set(VACASK_BIN_DIR "pyvacask/bin")
+else()
+    set(VACASK_BIN_DIR "bin")
+endif()
+
 string(TOLOWER "${SIM_PLATFORM}" lowercase_platform)
 
 # Executables
 install(TARGETS sim
-	DESTINATION "bin"
+	DESTINATION "${VACASK_BIN_DIR}"
 	PERMISSIONS ${install_permissions_executable}
 )
 
 install(FILES ${OPENVAF_COMPILER}
-	DESTINATION "bin"
+	DESTINATION "${VACASK_BIN_DIR}"
 	PERMISSIONS ${install_permissions_executable}
 )
 
