@@ -1,34 +1,40 @@
 # Python helper scripts are part of the vacask Python package (src/vacask).
-# They are staged flat into <lib>/python because the simulator adds that
-# directory to PYTHONPATH (scripts can do 'from rawfile import rawread').
-set(python_source_directory "${CMAKE_CURRENT_SOURCE_DIR}/src/vacask")
+# The package is staged into <lib>/python/vacask because the simulator adds
+# <lib>/python to PYTHONPATH (scripts can do 'from vacask.rawfile import rawread').
+set(python_source_directory "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
 set(python_files
-    rawfile.py
-    vacaskpp.py
-    runtest.py
-    sg13g2tovc.py
-    xschem2vc.py
-    sg13g2xschem.tcl
-    ts2vc.py
-    ng2vc.py
-    ng2vclib/__init__.py
-    ng2vclib/converter.py
-    ng2vclib/dfl.py
-    ng2vclib/exc.py
-    ng2vclib/generators.py
-    ng2vclib/patterns.py
-    ng2vclib/m_devices.py
-    ng2vclib/m_file.py
-    ng2vclib/m_inst_d.py
-    ng2vclib/m_inst_n.py
-    ng2vclib/m_inst_passive.py
-    ng2vclib/m_inst_q.py
-    ng2vclib/m_inst_x.py
-    ng2vclib/m_masters.py
-    ng2vclib/m_params.py
-    ng2vclib/m_model.py
-    ng2vclib/m_output.py
+    vacask/__init__.py
+    vacask/helpers.py
+    vacask/rawfile.py
+    vacask/vacaskpp.py
+    vacask/runtest.py
+    vacask/sg13g2tovc.py
+    vacask/sg13cmos5ltovc.py
+    vacask/gf180tovc.py
+    vacask/xschem2vc.py
+    vacask/sg13g2xschem.tcl
+    vacask/sg13cmos5lxschem.tcl
+    vacask/ts2vc.py
+    vacask/ng2vc.py
+    vacask/ng2vclib/__init__.py
+    vacask/ng2vclib/converter.py
+    vacask/ng2vclib/dfl.py
+    vacask/ng2vclib/exc.py
+    vacask/ng2vclib/generators.py
+    vacask/ng2vclib/patterns.py
+    vacask/ng2vclib/m_devices.py
+    vacask/ng2vclib/m_file.py
+    vacask/ng2vclib/m_inst_d.py
+    vacask/ng2vclib/m_inst_n.py
+    vacask/ng2vclib/m_inst_passive.py
+    vacask/ng2vclib/m_inst_q.py
+    vacask/ng2vclib/m_inst_m.py
+    vacask/ng2vclib/m_inst_x.py
+    vacask/ng2vclib/m_masters.py
+    vacask/ng2vclib/m_params.py
+    vacask/ng2vclib/m_model.py
+    vacask/ng2vclib/m_output.py
 )
 
 # Prepare directory for staging the python scripts

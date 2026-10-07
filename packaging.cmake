@@ -103,16 +103,15 @@ install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/inc" DESTINATION "${PROGRAM_LIB_D
     FILES_MATCHING PATTERN "*.inc"
 )
 
-# Library: python helper scripts. The sources live in the vacask package
-# (python/src/vacask), but they are installed flat into <lib>/python where
-# the simulator adds them to PYTHONPATH (e.g. 'from rawfile import rawread').
+# Library: python helper scripts. The vacask package (python/src/vacask) is
+# installed into <lib>/python/vacask. The simulator adds <lib>/python to
+# PYTHONPATH (e.g. 'from vacask.rawfile import rawread').
 # In a Python wheel they are already part of the vacask package.
 if (NOT SKBUILD)
-    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/python/src/vacask/" DESTINATION "${PROGRAM_LIB_DIR}/python"
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/python/src/vacask" DESTINATION "${PROGRAM_LIB_DIR}/python"
         FILE_PERMISSIONS ${install_permissions_file}
         DIRECTORY_PERMISSIONS ${install_permissions_directory}
         FILES_MATCHING PATTERN "*.py" PATTERN "*.tcl"
-        REGEX "/src/vacask/(__init__|helpers)\\.py$" EXCLUDE
         PATTERN "__pycache__" EXCLUDE
     )
 endif()
