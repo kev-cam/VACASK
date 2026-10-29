@@ -173,6 +173,7 @@ Constraints on `wave`:
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `wave` | real vector | (empty) | Flat list of $(x_i, y_i)$ pairs: `[x1, y1, x2, y2, ...]`. |
+| `file` | string | (empty) | File holding the $(x_i, y_i)$ pairs as whitespace-separated numbers. Replaces `wave` when given. A relative path is looked up first in the directory of the netlist file that defines the source, then in the current directory. The file is read again whenever it changes. A value starting with `code:` selects an externally driven source instead (see `extsource.h`). |
 | `scale` | real | 1 | Vertical scaling factor applied to the interpolated value. |
 | `offset` | real | 0 | Vertical offset added to the interpolated value after scaling. |
 | `stretch` | real | 1 | Horizontal stretch factor. Must be greater than 0. The full $x$-axis is multiplied by `stretch`. |

@@ -1,6 +1,7 @@
 #ifndef __DEVVISRC_DEFINED
 #define __DEVVISRC_DEFINED
 
+#include <filesystem>
 #include "value.h"
 #include "devbuiltin.h"
 #include "extsource.h"
@@ -63,7 +64,8 @@ struct DevSourceInstanceParams {
     Real slopetol;  // break=auto: absolute slope change tolerance, default=0
     Real sloperel;  // break=auto: relative slope change tolerance, default=0
     Real slopeglob; // break=auto: global relative slope change tolerance, default=0
-    String file;    // code:<library>:<function>:<args> URI, source is driven 
+    String file;    // either a file holding waveform points (overrides wave)
+                    // or a code:<library>:<function>:<args> URI, source is driven
                     // by an external library (co-simulation), see extsource.h
     
     // AM, FM
@@ -115,6 +117,9 @@ struct DevVSourceInstanceData {
     std::shared_ptr<ExtSource> ext; // External (code:) source
     String extUri;                  // URI ext is bound to
 
+    std::string filePath;                       // Canonical path to waveform file
+    std::filesystem::file_time_type fileTime;   // Time of last waveform file read
+
     DevVSourceInstanceData();
 };
 
@@ -137,6 +142,9 @@ struct DevISourceInstanceData {
 
     std::shared_ptr<ExtSource> ext; // External (code:) source
     String extUri;                  // URI ext is bound to
+
+    std::string filePath;                       // Canonical path to waveform file
+    std::filesystem::file_time_type fileTime;   // Time of last waveform file read
 
     DevISourceInstanceData();
 };
