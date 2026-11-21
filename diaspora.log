@@ -14,3 +14,9 @@
   agent repair: fixed - Switched new tests' Python imports to our flat rawfile/runtest modules; not run here, and test_pss4 still needs the absent IHP PDK (as test_pssosc2).
   test full-regression failed: 1 new failure: test_pss4.sim
   => failed
+
+2026-11-20 run 20261120-203701 import arpad@7f3719d2fb0ed1e40f400418d9589503e941c98b Most of OMP blockers removed.
+  cherry-pick: conflicts in include/elsetup.h, lib/circuit.cpp, lib/osdiinstance.cpp; agent: ported - Ported subrange loop fix, sticky limiting flag, partition sentinels, acct cleanup; parallel-eval/thread-data hunks dropped (no dc9cc54); not built.
+  test mixed-signal failed: 1 new failure: vamos/unit:test_spectre_engine_facts:TestEngineFacts.test_E105_vacask
+  agent repair: failed - Import makes OSDI limiting flag sticky (upstream bug fix); E105 pins old wrong value -0.862 V, now -0.541 V ≈ Xyce; update sv2ghdl fixture.
+  => failed
