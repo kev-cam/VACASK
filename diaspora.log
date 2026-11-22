@@ -20,3 +20,9 @@
   test mixed-signal failed: 1 new failure: vamos/unit:test_spectre_engine_facts:TestEngineFacts.test_E105_vacask
   agent repair: failed - Import makes OSDI limiting flag sticky (upstream bug fix); E105 pins old wrong value -0.862 V, now -0.541 V ≈ Xyce; update sv2ghdl fixture.
   => failed
+
+2026-11-21 run 20261121-155441 import arpad@999861d769097c98a4b2d1e11b6f9e4a31f1e1c4 Renamed pyvacask to just vacask
+  cherry-pick: conflicts in packaging.cmake, pyproject.toml, python/src/vacask/_version.py.in; agent: ported - Renamed pyvacask to vacask (python/src/vacask), kept scm versioning and flat lib/python staging, added pyvacask->python soft link.
+  test mixed-signal failed: 2 new failures: vamos/unit:test_spectre_e2e_cli:TestNutmeg.test_vacask_rawread_reads_nutbin, vamos/unit:test_spectre_engine_facts:TestEngineFacts.test_E131_python
+  agent repair: fixed - Tests load python/rawfile.py, which the rename moved to python/src/vacask/; added a backward-compat symlink python/rawfile.py.
+  => passed after the repair (adapted)
