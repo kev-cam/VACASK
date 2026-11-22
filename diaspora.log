@@ -26,3 +26,8 @@
   test mixed-signal failed: 2 new failures: vamos/unit:test_spectre_e2e_cli:TestNutmeg.test_vacask_rawread_reads_nutbin, vamos/unit:test_spectre_engine_facts:TestEngineFacts.test_E131_python
   agent repair: fixed - Tests load python/rawfile.py, which the rename moved to python/src/vacask/; added a backward-compat symlink python/rawfile.py.
   => passed after the repair (adapted)
+
+2026-11-22 run 20261122-084939 import arpad@6f5e6af8d99f1b8e2a7e2ca48dbbf49a5e3fb0d2 Handle exceptions in the simulator driver
+  test compile failed: simulator/cmd.cpp:219:39: error: cannot convert ‘std::unique_ptr<sim::Analysis>’ to ‘sim::Analysis*’
+  agent repair: fixed - Local pause-on-stop path passed the new unique_ptr to runAnalysis(Analysis*), which takes ownership; now passes an.release().
+  => passed after the repair (adapted)
