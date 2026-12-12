@@ -1,3 +1,5 @@
+#include <cstring>
+#include <cstdlib>
 #include "outrawfile.h"
 #include "options.h"
 #include "simulator.h"
@@ -43,7 +45,10 @@ OutputRawfile::Flags OutputRawfile::formatFlags(Id rawfile, bool svcd) {
         return Flags::Binary;
     }
     if (rawfile==SimulatorOptions::rawfileSvcd) {
-        return (svcd && haveSvcd()) ? (Flags::Binary | Flags::Svcd) : Flags::Binary;
+        // SVCD_RAW=binary: raw files as rawfile="binary" writes them
+        const char* mode = std::getenv("SVCD_RAW");
+        bool binary = mode && std::strcmp(mode, "binary")==0;
+        return (svcd && haveSvcd() && !binary) ? (Flags::Binary | Flags::Svcd) : Flags::Binary;
     }
     return Flags::None;
 }

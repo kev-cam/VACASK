@@ -2,7 +2,7 @@
 
 Super-VCD's library, the parts that write a SPICE run's store and make
 its raw file again, copied unchanged from `libsvcd/` in kev-cam/surfer-ams
-at cfcfaae1: `svcd.h`, `svcd_nvc.h`, `svcd_nvcw.h`, `svcd_spice.h`,
+at b5db184b: `svcd.h`, `svcd_nvc.h`, `svcd_nvcw.h`, `svcd_spice.h`,
 `svcd_index.h`, `svcd_internal.h` and the `.c` files `svcd-vacask.c`
 includes.  `svcd-vacask.c` is VACASK's: the library as one C translation
 unit.  GPL-3.0-or-later (compatible with VACASK's AGPL-3.0).

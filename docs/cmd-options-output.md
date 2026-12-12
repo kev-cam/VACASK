@@ -22,7 +22,8 @@ from the store when it is read, byte for byte the file
 (`$SVCDFS_MOUNT`, else `$XDG_RUNTIME_DIR/svcdfs`, else `~/.cache/svcd/rawfs`;
 the `svcdfs` program on `PATH`, or `$SVCDFS`). Where it cannot be had, or
 with the environment variable `SVCD_RAW=file`, `NAME.raw` is written as a
-file from the store; `SVCD_RAW=none` writes no raw file. `svcd export-raw
+file from the store; `SVCD_RAW=none` writes no raw file; `SVCD_RAW=binary`
+writes no store, the raw file as `rawfile="binary"` does. `svcd export-raw
 NAME.svcd` writes the raw file too.
 
 ## Save binding
