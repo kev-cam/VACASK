@@ -19,8 +19,11 @@ each point's exact time. Surfer opens the store directly.
 svcdfs, the FUSE file system of libsvcd that makes the binary raw file
 from the store when it is read, byte for byte the file
 `rawfile="binary"` writes. svcdfs is mounted when it is first needed
-(`$SVCDFS_MOUNT`, else `$XDG_RUNTIME_DIR/svcdfs`, else `~/.cache/svcd/rawfs`;
-the `svcdfs` program on `PATH`, or `$SVCDFS`). Where it cannot be had, or
+(`$SVCDFS_MOUNT`; else `/tmp/svcdfs-UID` where `/etc/fuse.conf` has
+`user_allow_other`, so other users read the raw files of the runs they may
+read; else `$XDG_RUNTIME_DIR/svcdfs`, else `~/.cache/svcd/rawfs`, which only
+their owner sees; `SVCDFS_PRIVATE=1` keeps it private; `svcdfs --where`
+says which; the `svcdfs` program on `PATH`, or `$SVCDFS`). Where it cannot be had, or
 with the environment variable `SVCD_RAW=file`, `NAME.raw` is written as a
 file from the store; `SVCD_RAW=none` writes no raw file; `SVCD_RAW=binary`
 writes no store, the raw file as `rawfile="binary"` does. `svcd export-raw
