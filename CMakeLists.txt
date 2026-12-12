@@ -28,6 +28,15 @@ if (VACASK_CINTERFACE)
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
 
+# Transient results as Super-VCD stores (thirdparty/svcd, libsvcd): the
+# default rawfile="svcd" writes NAME.svcd and NAME.raw is made from it when
+# read (svcdfs).  Linux only.
+if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    option(VACASK_SVCD "Write transient results as Super-VCD stores (libsvcd)" ON)
+else()
+    set(VACASK_SVCD OFF)
+endif()
+
 # --- Rust netlist parser (optional; netlist-cxx via Corrosion) --------------
 # SPICE/Spectre netlist support is optional. When OFF (default), no Rust
 # toolchain is needed and foreign-format includes report a clean error; when

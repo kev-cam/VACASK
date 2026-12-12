@@ -4,8 +4,26 @@
 
 | Name | Type | Default | Allowed | Description |
 |------|------|---------|---------|-------------|
-| `rawfile` | string | `"binary"` | `"ascii"`, `"binary"` | Raw file format. `"binary"` is more compact; `"ascii"` is human-readable. |
+| `rawfile` | string | `"svcd"` (`"binary"` without libsvcd) | `"ascii"`, `"binary"`, `"svcd"` | Raw file format. `"binary"` is more compact; `"ascii"` is human-readable. `"svcd"`: a transient writes a Super-VCD store, see below; the other analyses write `"binary"`. |
 | `strictoutput` | int | 2 | 0, 1, 2 | Raw file cleanup on error. 0 = leave files in place. 1 = delete on error. 2 = delete before analysis starts. |
+
+### Super-VCD stores (`rawfile="svcd"`)
+
+With `rawfile="svcd"` (the default where VACASK is built with libsvcd,
+`-DVACASK_SVCD=ON`, Linux) a transient analysis `NAME` writes `NAME.svcd`,
+a Super-VCD store of its accepted points: each a level and the slope to
+the next point, so the store holds the straight lines between them, with
+each point's exact time. Surfer opens the store directly.
+
+`NAME.raw` is still there for every raw file reader: a symbolic link into
+svcdfs, the FUSE file system of libsvcd that makes the binary raw file
+from the store when it is read, byte for byte the file
+`rawfile="binary"` writes. svcdfs is mounted when it is first needed
+(`$SVCDFS_MOUNT`, else `$XDG_RUNTIME_DIR/svcdfs`, else `~/.cache/svcd/rawfs`;
+the `svcdfs` program on `PATH`, or `$SVCDFS`). Where it cannot be had, or
+with the environment variable `SVCD_RAW=file`, `NAME.raw` is written as a
+file from the store; `SVCD_RAW=none` writes no raw file. `svcd export-raw
+NAME.svcd` writes the raw file too.
 
 ## Save binding
 

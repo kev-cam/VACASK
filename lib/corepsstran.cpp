@@ -701,7 +701,7 @@ bool PssTranCore::initializeOutputs(Id name, ErrorConsumer& errors) {
     if (!outfile) {
         outfile = std::make_unique<OutputRawfile>(
             name, outputSources,
-            (circuit.simulatorOptions().core().rawfile==SimulatorOptions::rawfileBinary ? OutputRawfile::Flags::Binary : OutputRawfile::Flags::None) |
+            OutputRawfile::formatFlags(circuit.simulatorOptions().core().rawfile) |
                 OutputRawfile::Flags::Padded);
         outfile->setTitle(circuit.title());
         auto& options = circuit.simulatorOptions().core();

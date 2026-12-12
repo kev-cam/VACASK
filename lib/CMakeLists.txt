@@ -254,6 +254,18 @@ if(CADNIP_PARSERS)
     target_compile_definitions(simlib PUBLIC CADNIP_PARSERS)
     target_link_libraries(simlib PUBLIC netlist_cxx_bridge)
 endif()
+# libsvcd (thirdparty/svcd, C): transient results as Super-VCD stores.
+# -ffp-contract=off: every reader of a store must get the same bits.
+if(VACASK_SVCD)
+    enable_language(C)
+    add_library(svcd STATIC ${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/svcd/svcd-vacask.c)
+    target_include_directories(svcd PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/svcd)
+    target_compile_options(svcd PRIVATE -ffp-contract=off -w)
+    set_target_properties(svcd PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_link_libraries(svcd PUBLIC ${CMAKE_DL_LIBS})
+    target_compile_definitions(simlib PUBLIC VACASK_SVCD)
+    target_link_libraries(simlib PUBLIC svcd)
+endif()
 # target_compile_definitions(dlib PRIVATE BUILDING_SIM_DLL)
 
 # OPENMP_ENABLED is defined project-wide (top-level CMakeLists.txt). The -fopenmp

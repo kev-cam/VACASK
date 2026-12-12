@@ -207,7 +207,7 @@ bool HBNoiseCore::initializeOutputs(const std::string& name, ErrorConsumer& erro
     if (!outfile) {
         outfile = std::make_unique<OutputRawfile>(
             name, outputSources,
-            (circuit.simulatorOptions().core().rawfile==SimulatorOptions::rawfileBinary ? OutputRawfile::Flags::Binary : OutputRawfile::Flags::None) |
+            OutputRawfile::formatFlags(circuit.simulatorOptions().core().rawfile) |
                 OutputRawfile::Flags::Padded);
         outfile->setTitle(circuit.title());
         outfile->setPlotname("HB Periodic Noise Analysis");

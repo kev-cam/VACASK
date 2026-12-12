@@ -78,6 +78,9 @@ int main(int argc, char**argv) {
     #ifdef CADNIP_PARSERS
     Simulator::out() << "  Cadnip foreign parsers\n";
     #endif
+    #ifdef VACASK_SVCD
+    Simulator::out() << "  Super-VCD transient output (libsvcd)\n";
+    #endif
     #ifdef SIMDEBUG
     Simulator::out() << "\n" << "Warning! This is a debug build. Simulator will be slow.\n";
     #endif

@@ -134,6 +134,7 @@ typedef struct SimulatorOptions  {
 
     static Id rawfileAscii;
     static Id rawfileBinary;
+    static Id rawfileSvcd;
 
     // Translate the unknownparam option into the policy Parameterized understands
     Parameterized::UnknownParam unknownParameterPolicy() const;

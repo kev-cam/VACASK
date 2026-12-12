@@ -13,6 +13,8 @@
 #include <iostream>
 #include "common.h"
 
+// libsvcd's SPICE run writer (thirdparty/svcd), when built with it
+struct svcd_spice;
 
 namespace NAMESPACE {
 
@@ -21,6 +23,8 @@ enum class RawfileFlags {
     Binary = 1,  // ASCII otherwise
     Complex = 2, // Real otherwise
     Padded = 4,  // Unpadded otherwise
+    Svcd = 8,    // A Super-VCD store, the raw file made from it when read
+                 // (binary, real, a transient's points with time first)
 };
 DEFINE_FLAG_OPERATORS(RawfileFlags);
 
@@ -35,15 +39,28 @@ public:
     OutputRawfile(const std::string& baseName, Output::SourcesList& sources, Flags f=Flags::Binary|Flags::Padded);
     ~OutputRawfile();
 
+    // The format flags of the rawfile option's value: "ascii", "binary",
+    // or "svcd" (binary, and a Super-VCD store where svcd is true: the
+    // analysis writes points that can be one, and VACASK has libsvcd)
+    static Flags formatFlags(Id rawfile, bool svcd=false);
+    // Whether VACASK was built with libsvcd
+    static bool haveSvcd();
+
     bool prologue(ErrorConsumer& errors) override;
     bool addPoint(ErrorConsumer& errors) override;
     bool epilogue(ErrorConsumer& errors) override;
     bool remove(Status& s=Status::ignore) override;
 
 private:
+    bool svcdPrologue(ErrorConsumer& errors);
+    std::string header(bool points) const;
+
     std::streampos pointCountPos;
     size_t count;
     std::string fileName;
+    std::string storeName;
+    ::svcd_spice* svcd;
+    std::vector<double> row;
 };
 
 }

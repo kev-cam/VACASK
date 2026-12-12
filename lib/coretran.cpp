@@ -514,7 +514,7 @@ bool TranCore::initializeOutputs(const std::string& name, ErrorConsumer& errors)
     if (!outfile) {
         outfile = std::make_unique<OutputRawfile>(
             name, outputSources,
-            (circuit.simulatorOptions().core().rawfile==SimulatorOptions::rawfileBinary ? OutputRawfile::Flags::Binary : OutputRawfile::Flags::None) |
+            OutputRawfile::formatFlags(circuit.simulatorOptions().core().rawfile, true) |
                 OutputRawfile::Flags::Padded);
         outfile->setTitle(circuit.title());
         outfile->setPlotname("Transient Analysis");
@@ -556,6 +556,8 @@ bool TranCore::deleteOutputs(Id name, ErrorConsumer& errors) {
     auto fname = std::string(name)+".raw";
     std::error_code ec;
     std::filesystem::remove(fname, ec);
+    // The store a rawfile="svcd" transient writes
+    std::filesystem::remove_all(std::string(name)+".svcd", ec);
     return true;
 }
 

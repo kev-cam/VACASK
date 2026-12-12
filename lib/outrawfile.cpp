@@ -1,9 +1,15 @@
 #include "outrawfile.h"
+#include "options.h"
+#include "simulator.h"
 #include "libplatform.h"
 #include <format>
 #include <iomanip>
 #include <filesystem>
+#include <sstream>
 #include "common.h"
+#ifdef VACASK_SVCD
+#include "svcd_spice.h"
+#endif
 
 
 namespace NAMESPACE {
@@ -11,52 +17,152 @@ namespace NAMESPACE {
 // std::endl is slow because it flushes the stream, use \n
 
 OutputRawfile::OutputRawfile(const std::string& baseName, Output::SourcesList& sources, Flags f) 
-    : Output(baseName, sources), FlagBase(f), fileName(baseName+".raw") {
-    // Delete old file before opening
-    if (std::filesystem::exists(fileName)) {
-        std::filesystem::remove(fileName);
+    : Output(baseName, sources), FlagBase(f), fileName(baseName+".raw"), storeName(baseName+".svcd"), svcd(nullptr) {
+    // Delete old file before opening (a link into svcdfs too)
+    std::error_code ec;
+    if (std::filesystem::is_symlink(fileName, ec) || std::filesystem::exists(fileName, ec)) {
+        std::filesystem::remove(fileName, ec);
     }
 }
 
 OutputRawfile::~OutputRawfile() {
+#ifdef VACASK_SVCD
+    if (svcd) {
+        // Not finished (an analysis that failed): the store as far as it 
+        // got, and its raw file (as a raw file written as far as it got 
+        // stays unless strictoutput removes it)
+        svcd_spice_close(svcd, nullptr, 0);
+        svcd = nullptr;
+    }
+#endif
     outStream.close();
 }
 
+OutputRawfile::Flags OutputRawfile::formatFlags(Id rawfile, bool svcd) {
+    if (rawfile==SimulatorOptions::rawfileBinary) {
+        return Flags::Binary;
+    }
+    if (rawfile==SimulatorOptions::rawfileSvcd) {
+        return (svcd && haveSvcd()) ? (Flags::Binary | Flags::Svcd) : Flags::Binary;
+    }
+    return Flags::None;
+}
+
+bool OutputRawfile::haveSvcd() {
+#ifdef VACASK_SVCD
+    return true;
+#else
+    return false;
+#endif
+}
+
+// The header up to the data; with points=false the point count is left for 
+// later: in the raw file 16 spaces to write it over, in a store the marker 
+// the count replaces when the raw file is made from it
+std::string OutputRawfile::header(bool svcdMarker) const {
+    std::ostringstream h;
+    h << "Title: " << title_ << "\n";
+    // Thread-safe local timestamp; asctime/localtime use shared static buffers.
+    // floor<seconds> drops sub-second digits so %S matches asctime's layout.
+    h << "Date: " << formattedTimestamp() << "\n";
+    h << "Plotname: " << plotname_ << "\n";
+    h << "Flags: " << (checkFlags(Flags::Complex) ? "complex" : "real" ) 
+      << (checkFlags(Flags::Padded) ? "" : " unpadded") << "\n";
+    h << "No. Variables: " << std::to_string(srcs.size()) << "\n";
+    h << "No. Points: ";
+    if (svcdMarker) {
+#ifdef VACASK_SVCD
+        // The count in a field of 16, as the raw file has it
+        h << SVCD_SPICE_POINTS << std::string(16-std::string(SVCD_SPICE_POINTS).size(), ' ') << "\n";
+#endif
+    } else {
+        h << "                \n"; // 16 spaces for point count
+    }
+    // Add "Dimensions: n,n,n,...\n" for plots with multidimensional vectors
+    h << "Variables:\n";
+    for(size_t i=0; i<srcs.size(); i++) {
+        h << "\t" << std::to_string(i) << "\t" << std::string(srcs[i].name()) << "\t" << "notype"; 
+        // TODO: add " dims=n,n,n,...\n" for rawfiles with vectors of different length
+        h << "\n"; 
+    }
+    h << (checkFlags(Flags::Binary) ? "Binary:\n" : "Values:\n");
+    return h.str();
+}
+
+// A store for the points: true if it is open, false to write the raw file 
+bool OutputRawfile::svcdPrologue(ErrorConsumer& errors) {
+#ifdef VACASK_SVCD
+    // Real binary points with time, as a transient's (in a sweep the 
+    // sweep's parameters come before it)
+    if (!checkFlags(Flags::Svcd) || !checkFlags(Flags::Binary) || checkFlags(Flags::Complex)) {
+        return false;
+    }
+    size_t axis = srcs.size();
+    for(size_t i=0; i<srcs.size(); i++) {
+        if (std::string(srcs[i].name())=="time") {
+            axis = i;
+            break;
+        }
+    }
+    if (axis==srcs.size()) {
+        return false;
+    }
+    std::string hdr = header(true);
+    std::vector<std::string> names;
+    std::vector<const char*> namePtrs, units;
+    for(size_t i=0; i<srcs.size(); i++) {
+        names.push_back(std::string(srcs[i].name()));
+    }
+    for(size_t i=0; i<srcs.size(); i++) {
+        namePtrs.push_back(names[i].c_str());
+        units.push_back(i==axis ? "s" : nullptr);
+    }
+    std::string scope = std::filesystem::path(baseName_).filename().string();
+    svcd_spice_opts o{};
+    o.header = hdr.c_str();
+    o.nvars = srcs.size();
+    o.names = namePtrs.data();
+    o.units = units.data();
+    o.scope = scope.c_str();
+    o.t_stop = 0;
+    o.axis = axis;
+    // The raw file from the start (a link into svcdfs: it shows the run as 
+    // it goes, and what it got to if VACASK is stopped by a signal), else 
+    // written at the end
+    o.raw = fileName.c_str();
+    char err[512] = "";
+    std::error_code ec;
+    std::filesystem::remove_all(storeName, ec);
+    svcd = svcd_spice_open(storeName.c_str(), &o, err, sizeof err);
+    if (!svcd) {
+        // No store (the raw file is written instead)
+        Simulator::wrn() << "Warning, cannot write '" << storeName << "' (" << err << "), writing '" << fileName << "'.\n";
+        return false;
+    }
+    row.assign(srcs.size(), 0.0);
+    count = 0;
+    return true;
+#else
+    return false;
+#endif
+}
+
 bool OutputRawfile::prologue(ErrorConsumer& errors) {
+    if (svcdPrologue(errors)) {
+        return true;
+    }
     outStream.open(fileName, std::ios::binary | std::ios::out | std::ios::trunc);
-    outStream << "Title: " << title_ << "\n";
     if (outStream.fail()) {
         errors.push(OutputRawfileWriteFailed{fileName});
         return false;
     }
-    
-    // Thread-safe local timestamp; asctime/localtime use shared static buffers.
-    // floor<seconds> drops sub-second digits so %S matches asctime's layout.
-    outStream << "Date: " << formattedTimestamp() << "\n";
-    
-    outStream << "Plotname: " << plotname_ << "\n";
-    outStream << "Flags: " << (checkFlags(Flags::Complex) ? "complex" : "real" ) 
-              << (checkFlags(Flags::Padded) ? "" : " unpadded") << "\n";
-    outStream << "No. Variables: " << std::to_string(srcs.size()) << "\n";
-    
-    outStream << "No. Points: "; 
+    std::string hdr = header(false);
+    // The point count goes over the 16 spaces after "No. Points: "
+    auto at = hdr.find("No. Points: ");
+    outStream << hdr.substr(0, at + 12);
     pointCountPos = outStream.tellp();
-    outStream << "                \n"; // 16 spaces for point count
-
-    // Add "Dimensions: n,n,n,...\n" for plots with multidimensional vectors
-
-    outStream << "Variables:\n";
-    for(size_t i=0; i<srcs.size(); i++) {
-        // outStream << "\t" << std::to_string(i) << "\t" << std::string(descrs[i].name) << "\t" << "notype"; 
-        outStream << "\t" << std::to_string(i) << "\t" << std::string(srcs[i].name()) << "\t" << "notype"; 
-        // TODO: add " dims=n,n,n,...\n" for rawfiles with vectors of different length
-        outStream << "\n"; 
-    }
-
-    if (checkFlags(Flags::Binary)) {
-        outStream << "Binary:\n";
-    } else {
-        outStream << "Values:\n";
+    outStream << hdr.substr(at + 12);
+    if (!checkFlags(Flags::Binary)) {
         outStream << std::scientific << std::setprecision(15);
     }
 
@@ -71,6 +177,19 @@ bool OutputRawfile::prologue(ErrorConsumer& errors) {
 }
 
 bool OutputRawfile::addPoint(ErrorConsumer& errors) {
+#ifdef VACASK_SVCD
+    if (svcd) {
+        for(size_t i=0; i<srcs.size(); i++) {
+            row[i] = srcs[i].getR();
+        }
+        if (svcd_spice_point(svcd, row.data())) {
+            errors.push(OutputRawfileWriteFailed{storeName});
+            return false;
+        }
+        count++;
+        return true;
+    }
+#endif
     if (checkFlags(Flags::Binary)) {
         if (checkFlags(Flags::Complex)) {
             for(size_t i=0; i<srcs.size(); i++) {
@@ -112,6 +231,21 @@ bool OutputRawfile::addPoint(ErrorConsumer& errors) {
 }
 
 bool OutputRawfile::epilogue(ErrorConsumer& errors) {
+#ifdef VACASK_SVCD
+    if (svcd) {
+        char err[512] = "";
+        // The store closed; the raw file is where it would have been (a link
+        // into svcdfs, which makes it from the store when it is read, or the
+        // file itself, written now)
+        auto ok = svcd_spice_close(svcd, err, sizeof err)==0;
+        svcd = nullptr;
+        if (!ok) {
+            Simulator::wrn() << "Warning, " << storeName << ": " << err << "\n";
+            errors.push(OutputRawfileWriteFailed{fileName});
+        }
+        return ok;
+    }
+#endif
     outStream.seekp(pointCountPos);
     outStream << count;
     outStream.seekp(0, std::ios_base::end);
@@ -131,8 +265,12 @@ bool OutputRawfile::epilogue(ErrorConsumer& errors) {
 }
 
 bool OutputRawfile::remove(Status& s) {
-    if (std::filesystem::exists(fileName)) {
-        std::filesystem::remove(fileName);
+    std::error_code ec;
+    if (std::filesystem::is_symlink(fileName, ec) || std::filesystem::exists(fileName, ec)) {
+        std::filesystem::remove(fileName, ec);
+    }
+    if (std::filesystem::exists(storeName, ec)) {
+        std::filesystem::remove_all(storeName, ec);
     }
 
     return true;

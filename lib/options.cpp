@@ -41,6 +41,7 @@ Id SimulatorOptions::unknownparamIgnore = Id::createStatic("ignore"); // drop it
 // Values for rawfile
 Id SimulatorOptions::rawfileAscii = Id::createStatic("ascii");
 Id SimulatorOptions::rawfileBinary = Id::createStatic("binary");
+Id SimulatorOptions::rawfileSvcd = Id::createStatic("svcd");
 
 // Default options
 // TODO: options validation
@@ -219,7 +220,14 @@ SimulatorOptions::SimulatorOptions() {
 
     unknownparam = unknownparamError; // error, warn, or ignore
                                       // how to handle a model/instance parameter the master does not declare
-    rawfile = "binary"; // ascii or binary
+    // ascii, binary, or svcd: a transient's results as a Super-VCD store,
+    // its raw file made from it when read (binary where VACASK has no
+    // libsvcd, and for the other analyses)
+#ifdef VACASK_SVCD
+    rawfile = "svcd";
+#else
+    rawfile = "binary";
+#endif
     strictoutput = 2; // 0 = leave output files in place after error, 
                       // 1 = delete output files on error
                       // 2 = delete output files before analysis

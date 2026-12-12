@@ -139,7 +139,7 @@ bool HBACCore::initializeOutputs(Id name, ErrorConsumer& errors) {
     if (!outfile) {
         outfile = std::make_unique<OutputRawfile>(
             name, outputSources,
-            (circuit.simulatorOptions().core().rawfile==SimulatorOptions::rawfileBinary ? OutputRawfile::Flags::Binary : OutputRawfile::Flags::None) |
+            OutputRawfile::formatFlags(circuit.simulatorOptions().core().rawfile) |
                 OutputRawfile::Flags::Padded | OutputRawfile::Flags::Complex);
         outfile->setTitle(circuit.title());
         outfile->setPlotname("HBAC Small Signal Analysis");
