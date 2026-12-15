@@ -2,7 +2,7 @@
 
 Super-VCD's library, the parts that write a SPICE run's store and make
 its raw file again, copied unchanged from `libsvcd/` in kev-cam/surfer-ams
-at 532cf8cd: `svcd.h`, `svcd_nvc.h`, `svcd_nvcw.h`, `svcd_spice.h`,
+at b7426a4d: `svcd.h`, `svcd_nvc.h`, `svcd_nvcw.h`, `svcd_spice.h`,
 `svcd_index.h`, `svcd_internal.h` and the `.c` files `svcd-vacask.c`
 includes.  `svcd-vacask.c` is VACASK's: the library as one C translation
 unit.  GPL-3.0-or-later (compatible with VACASK's AGPL-3.0).
@@ -23,7 +23,8 @@ from the store; with `SVCD_RAW=none` there is no raw file; with
 written as before.
 
 Surfer opens the store directly; `svcd export-raw NAME.svcd` writes the
-raw file.
+raw file.  A frequency sweep's store says its axis is frequency in Hz,
+so `svcd info`, `eval` and `diff` print and read its points in Hz (1kHz).
 
 To update: copy the same files from libsvcd at a later commit and name it
 here.
