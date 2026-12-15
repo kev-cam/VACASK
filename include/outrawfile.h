@@ -40,9 +40,10 @@ public:
     ~OutputRawfile();
 
     // The format flags of the rawfile option's value: "ascii", "binary",
-    // or "svcd" (binary, and a Super-VCD store where svcd is true: the
-    // analysis writes points that can be one, and VACASK has libsvcd)
-    static Flags formatFlags(Id rawfile, bool svcd=false);
+    // or "svcd" (binary, and a Super-VCD store where VACASK has libsvcd:
+    // the points of an analysis against time or frequency, real or
+    // complex; svcdPrologue decides)
+    static Flags formatFlags(Id rawfile);
     // Whether VACASK was built with libsvcd
     static bool haveSvcd();
 

@@ -514,7 +514,7 @@ bool TranCore::initializeOutputs(const std::string& name, ErrorConsumer& errors)
     if (!outfile) {
         outfile = std::make_unique<OutputRawfile>(
             name, outputSources,
-            OutputRawfile::formatFlags(circuit.simulatorOptions().core().rawfile, true) |
+            OutputRawfile::formatFlags(circuit.simulatorOptions().core().rawfile) |
                 OutputRawfile::Flags::Padded);
         outfile->setTitle(circuit.title());
         outfile->setPlotname("Transient Analysis");

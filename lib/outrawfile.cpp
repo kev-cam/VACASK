@@ -40,7 +40,7 @@ OutputRawfile::~OutputRawfile() {
     outStream.close();
 }
 
-OutputRawfile::Flags OutputRawfile::formatFlags(Id rawfile, bool svcd) {
+OutputRawfile::Flags OutputRawfile::formatFlags(Id rawfile) {
     if (rawfile==SimulatorOptions::rawfileBinary) {
         return Flags::Binary;
     }
@@ -48,7 +48,7 @@ OutputRawfile::Flags OutputRawfile::formatFlags(Id rawfile, bool svcd) {
         // SVCD_RAW=binary: raw files as rawfile="binary" writes them
         const char* mode = std::getenv("SVCD_RAW");
         bool binary = mode && std::strcmp(mode, "binary")==0;
-        return (svcd && haveSvcd() && !binary) ? (Flags::Binary | Flags::Svcd) : Flags::Binary;
+        return (haveSvcd() && !binary) ? (Flags::Binary | Flags::Svcd) : Flags::Binary;
     }
     return Flags::None;
 }
@@ -97,21 +97,28 @@ std::string OutputRawfile::header(bool svcdMarker) const {
 // A store for the points: true if it is open, false to write the raw file 
 bool OutputRawfile::svcdPrologue(ErrorConsumer& errors) {
 #ifdef VACASK_SVCD
-    // Real binary points with time, as a transient's (in a sweep the 
-    // sweep's parameters come before it)
-    if (!checkFlags(Flags::Svcd) || !checkFlags(Flags::Binary) || checkFlags(Flags::Complex)) {
+    // Binary points, real or complex, against time (a transient's) or 
+    // frequency (AC, noise, HB, ...); in a sweep the sweep's parameters 
+    // come first.  An operating point or a DC sweep is written as before: 
+    // a store costs ~40 ms to make (a loop of a thousand operating points 
+    // would take 40 s instead of 0.1 s)
+    if (!checkFlags(Flags::Svcd) || !checkFlags(Flags::Binary) || srcs.size()==0) {
         return false;
     }
     size_t axis = srcs.size();
-    for(size_t i=0; i<srcs.size(); i++) {
-        if (std::string(srcs[i].name())=="time") {
-            axis = i;
-            break;
+    const char* axisUnit = nullptr;
+    for(const char* name : {"time", "frequency"}) {
+        for(size_t i=0; i<srcs.size() && axis==srcs.size(); i++) {
+            if (std::string(srcs[i].name())==name) {
+                axis = i;
+                axisUnit = std::string(name)=="time" ? "s" : "Hz";
+            }
         }
     }
     if (axis==srcs.size()) {
         return false;
     }
+    const bool complex = checkFlags(Flags::Complex);
     std::string hdr = header(true);
     std::vector<std::string> names;
     std::vector<const char*> namePtrs, units;
@@ -120,7 +127,7 @@ bool OutputRawfile::svcdPrologue(ErrorConsumer& errors) {
     }
     for(size_t i=0; i<srcs.size(); i++) {
         namePtrs.push_back(names[i].c_str());
-        units.push_back(i==axis ? "s" : nullptr);
+        units.push_back(i==axis ? axisUnit : nullptr);
     }
     std::string scope = std::filesystem::path(baseName_).filename().string();
     svcd_spice_opts o{};
@@ -131,6 +138,7 @@ bool OutputRawfile::svcdPrologue(ErrorConsumer& errors) {
     o.scope = scope.c_str();
     o.t_stop = 0;
     o.axis = axis;
+    o.complex = complex ? 1 : 0;
     // The raw file from the start (a link into svcdfs: it shows the run as 
     // it goes, and what it got to if VACASK is stopped by a signal), else 
     // written at the end
@@ -144,7 +152,7 @@ bool OutputRawfile::svcdPrologue(ErrorConsumer& errors) {
         Simulator::wrn() << "Warning, cannot write '" << storeName << "' (" << err << "), writing '" << fileName << "'.\n";
         return false;
     }
-    row.assign(srcs.size(), 0.0);
+    row.assign(srcs.size() * (complex ? 2 : 1), 0.0);
     count = 0;
     return true;
 #else
@@ -184,8 +192,16 @@ bool OutputRawfile::prologue(ErrorConsumer& errors) {
 bool OutputRawfile::addPoint(ErrorConsumer& errors) {
 #ifdef VACASK_SVCD
     if (svcd) {
-        for(size_t i=0; i<srcs.size(); i++) {
-            row[i] = srcs[i].getR();
+        if (checkFlags(Flags::Complex)) {
+            for(size_t i=0; i<srcs.size(); i++) {
+                Complex c = srcs[i].getC();
+                row[2*i] = c.real();
+                row[2*i+1] = c.imag();
+            }
+        } else {
+            for(size_t i=0; i<srcs.size(); i++) {
+                row[i] = srcs[i].getR();
+            }
         }
         if (svcd_spice_point(svcd, row.data())) {
             errors.push(OutputRawfileWriteFailed{storeName});
