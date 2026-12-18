@@ -89,9 +89,20 @@ public:
     // Need to obverride this because in transient noise we include noise residual
     // in tolerance reference
     virtual std::tuple<bool, bool> checkResidual() override;
+
+    // Clears the per-iteration maximal reactive contributions too
+    virtual bool preIteration(bool continuePrevious) override;
     
 private:
     IntegratorCoeffs* integCoeffs;
+
+    // Largest |q| contributed to each equation in this iteration (index 0
+    // is the bucket). The residual of an equation that receives a large
+    // charge cannot be computed more accurately than the roundoff of the
+    // integrator's charge difference, about eps*alpha*|q| (alpha is the
+    // leading integrator coefficient), however small the net current is.
+    // checkResidual() never asks for less than a few times that.
+    RealVector maxReactiveContribution_;
 
     bool noiseEnabled;
     TimeDomainNoiseBlock<std::mt19937_64>* whiteBlock;

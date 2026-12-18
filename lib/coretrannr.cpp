@@ -3,6 +3,7 @@
 #include "common.h"
 #include "densematrix.h"
 #include <iomanip>
+#include <limits>
 
 namespace NAMESPACE {
 
@@ -97,6 +98,12 @@ bool TranNRSolver::initialize(bool continuePrevious, ErrorConsumer& errors) {
     // Compute reactive residual derivative contribution
     // Update it in the max resistive residual contribution vector 
     loadSetup_.maxReactiveResidualDerivativeContribution = loadSetup_.maxResistiveResidualContribution; 
+
+    // Largest charge contribution to each equation, for the roundoff floor
+    // of the residual tolerance (see checkResidual())
+    maxReactiveContribution_.assign(jac.nRow()+1, 0.0);
+    loadSetup_.maxReactiveResidualContribution = loadSetup_.maxResistiveResidualContribution ? 
+        maxReactiveContribution_.data() : nullptr;
 
     // Resize lagged noise residual vector repository, 1 step of rollback
     noiseResidual.resize(jac.nRow()+1);
@@ -304,6 +311,13 @@ bool TranNRSolver::buildNoiseResidual() {
     return true;
 }
 
+bool TranNRSolver::preIteration(bool continuePrevious) {
+    if (loadSetup_.maxReactiveResidualContribution) {
+        zero(maxReactiveContribution_);
+    }
+    return OpNRSolver::preIteration(continuePrevious);
+}
+
 std::tuple<bool, bool> TranNRSolver::buildSystem(bool continuePrevious, ErrorConsumer& errors) {
     // First call the OpNRSolver method
     auto [ok, preventConvergence] = OpNRSolver::buildSystem(continuePrevious, errors);
@@ -446,6 +460,19 @@ std::tuple<bool, bool> TranNRSolver::checkResidual() {
 
         // Residual tolerance (Designer's Guide to Spice and Spectre, chapter 2.2.2)
         auto tol = std::max(std::fabs(tolref*options.reltol), commons.residual_abstol[i]);
+
+        // Roundoff floor: the integrator forms the reactive part of the
+        // residual as alpha*(q_k - ...), a difference of charges of size |q|.
+        // Its roundoff, a few eps*alpha*|q|, can exceed abstol for a large
+        // charge whose net current is small (a large capacitor at a high
+        // voltage seen from its ESR node), and then no Newton iteration can
+        // meet the check. A charge error of resRoundoffFactor*eps*|q| is far
+        // below any charge tolerance.
+        if (loadSetup_.maxReactiveResidualContribution) {
+            constexpr double resRoundoffFactor = 16.0;
+            tol = std::max(tol, resRoundoffFactor*std::numeric_limits<double>::epsilon()*
+                std::fabs(integCoeffs->leadingCoeff())*maxReactiveContribution_[i]);
+        }
 
         // TODO: internal nodes when NR converges have a very low residual contribution
         //       because a single OSDI instance provides all the residual contribution to them 

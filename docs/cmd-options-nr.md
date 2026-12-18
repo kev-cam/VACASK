@@ -6,7 +6,7 @@
 |------|------|---------|---------|-------------|
 | `nr_damping` | real | 1.0 | 0 < x ≤ 1 | Newton-Raphson step damping factor. Values less than 1 limit the step size. |
 | `nr_conviter` | int | 1 | >0 | Number of consecutive convergent iterations required to confirm convergence. |
-| `nr_residualcheck` | boolean | 1 | 0, 1 | Also check residual (not only solution change) for convergence. |
+| `nr_residualcheck` | boolean | 1 | 0, 1 | Also check residual (not only solution change) for convergence. In a transient the tolerance of an equation is never below 16 eps alpha \|q\|, where \|q\| is the largest charge (or flux) contributed to it and alpha the leading integration coefficient: the roundoff of the integrator's charge difference. Without that floor a large capacitor at a high voltage seen from a node near 0 V (its ESR node) failed the check at every small timestep. |
 | `nr_force` | real | 1e5 | >0 | Forcing factor for initial condition constraints. |
 | `nr_nsforce` | real | 10 | >0 | Forcing factor for nodeset and continuation constraints. |
 | `strictforce` | int | 1 | 0, 1 | How to handle conflicting nodeset/ic constraints, and a stored solution that lacks a value for an unknown when linearizing with `opsolve=0` or `hbsolve=0`. 0 = warn and continue, 1 = abort. |
