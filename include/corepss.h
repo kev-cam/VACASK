@@ -190,7 +190,12 @@ public:
 
     // Evaluate one period without stabilising or shooting the Newton loop
     // nPts<=0 computes the number of points based on pss_minpts option, maxacfreq, and maxharm
-    bool evaluate(bool atIc, bool noiseModulation, int nPts, ErrorConsumer& errors);
+    // captureTrajectory keeps the shoot's steps (see PssTranCore::trajectory()),
+    // which the time-domain PAC needs.
+    bool evaluate(bool atIc, bool noiseModulation, int nPts, ErrorConsumer& errors, bool captureTrajectory=false);
+
+    // The shooting transient core (trajectory, captured Jacobians)
+    const PssTranCore& shootingCore() const { return pssTran_; };
     // noiseModulationSpec: one block of maxFreqIndex+1 components per modulation slot
     bool getFrequencyDomainJacobians(CSCBlockSparseComplexMatrix& jacSpec, int maxFreqIndex, Vector<Complex>* noiseModulationSpec, ErrorConsumer& errors);
     // Flicker exponents per modulation slot, filled by evaluate(..., true, ...)

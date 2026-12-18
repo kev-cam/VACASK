@@ -13,8 +13,8 @@ analysis around it; VACASK's equivalent is `pss` (shooting) followed by
   an on-resistance above `vf` with a smooth knee, and a comparator with a
   `tanh` edge.  Smooth stand-ins for the piecewise-linear elements SIMPLIS
   uses.
-* `buck.sim` -- PSS + PAC sweep, 100 Hz to 100 kHz.  Its stores open in
-  Surfer (`pac1.svcd`, `pac1.pss.*`).
+* `buck.sim` -- PSS + time-domain PAC (`method="td"`), 100 Hz to 100 kHz,
+  about 2 s.  Its stores open in Surfer (`pac1.svcd`, `pac1.pss.*`).
 * `check.py` -- runs PAC at fsw/N for N = 2000 ... 3 (100 Hz ... 66.7 kHz),
   a transient injection at each of those frequencies and the averaged
   model, and compares them.  The transient injection is the reference: the
@@ -23,22 +23,26 @@ analysis around it; VACASK's equivalent is `pss` (shooting) followed by
   response has settled.  The averaged model checks the reference.
 
 ```
-python3 check.py [--truncharm N] [--pss-minpts N] [--plot bode.png] [--work DIR]
+python3 check.py [--method td|fd] [--truncharm N] [--reltol R] [--pss-minpts N]
+                 [--plot bode.png] [--work DIR]
 ```
 
-Exit status 0 when PAC is within 1 dB / 10 degrees of the reference
-everywhere, 1 when it is not, 2 when a run fails or the reference disagrees
-with the averaged model (0.5 dB / 3 degrees below fsw/10).
+`VACASK` in the environment names the simulator (default: `vacask` on the
+PATH).  Exit status 0 when PAC is within 0.2 dB / 2 degrees of the
+reference everywhere, 1 when it is not, 2 when a run fails or the
+reference disagrees with the averaged model (1 dB / 5 degrees below
+fsw/10; the averaged model leaves out some losses and is 0.5 dB off at the
+resonance).  About 55 s on 20 cores, most of it the transient injections.
 
-## Results (VACASK 7822d46)
+## Results
 
-The transient reference agrees with the averaged model to within 0.1 dB away
-from the resonance (0.5 dB at it), and takes about 10 s for all 15
-frequencies.
+With `reltol=1e-6` the time-domain PAC agrees with the transient reference
+to 0.00 dB and 0.0 degrees from 100 Hz to 50 kHz, and to 0.06 dB / 0.2
+degrees at 66.7 kHz (fsw/3): 21.43 dB at 100 Hz, the resonance peak 26.22 dB
+at 5 kHz, -13.06 dB at 50 kHz.
 
-PAC does not.  With `truncharm=100` it is 10.5 dB high and 180 degrees off
-across the whole band (21.54 dB at 100 Hz from the reference, 32.02 dB from
-PAC).  More harmonics do not converge to the answer:
+The conversion-matrix PAC (`method="fd"`, the default) does not, and does
+not converge as `truncharm` grows (reltol 1e-3, VACASK 7822d46):
 
 | `truncharm` | `pss_minpts` | PAC at 100 Hz | PAC - reference | PAC run time (15 points) |
 |---|---|---|---|---|
@@ -46,32 +50,39 @@ PAC).  More harmonics do not converge to the answer:
 | 200 | 800 | 8.54 dB, 0 deg | -13.0 dB | 61 s |
 | 400 | 1600 | 20.44 dB, 0 deg | -1.1 dB | 407 s |
 
-The reference at 100 Hz is 21.54 dB, -0.5 deg.  The error is the same at
-every frequency (the shape of the LC filter is right): it is the
-modulator's gain, the small-signal effect of the PWM edge moving, that PAC
-gets wrong.  Truncated to 100 harmonics, the switch's 1 uS off-state
-conductance becomes -8.9 ... +37 S (1.7 S rms over the off interval; 0.4 S
-rms at 400 harmonics).
+(At reltol 1e-6, `truncharm=100`: +9.0 dB, 180 deg.)  The error is the same
+at every frequency: it is the modulator's gain, the small-signal effect of
+the PWM edge moving, that the conversion matrix gets wrong.  It is built
+from the Fourier series of the Jacobians along the periodic orbit,
+truncated at `truncharm`; truncated to 100 harmonics, the switch's 1 uS
+off-state conductance becomes -8.9 ... +37 S (1.7 S rms over the off
+interval; 0.4 S rms at 400 harmonics).  The time-domain method solves the
+linear periodically time-varying system on the shoot's own timepoints
+instead, and truncates nothing (docs/cmd-analysis-pac.md).
 
-PAC builds the conversion matrix from the Fourier series of the Jacobians
-G(t) and C(t) along the periodic orbit, truncated at `truncharm`.  A switch
-is a conductance pulse train (100 S on, 1 uS off); its truncated series rings
-(Gibbs) with an amplitude of several siemens through the off interval, which
-is a different circuit.  The PAC documentation warns about hard switching;
-for a power stage no affordable `truncharm` is enough.  What SIMPLIS and
-shooting-based PAC elsewhere do instead is solve the linear periodically
-time-varying system in the time domain, on the shooting's own time grid
-(x(T) = exp(j w T) x(0)), which has no truncation.
+The tolerance matters for both the PSS behind PAC and the transient
+reference: at the default `reltol=1e-3` the time-domain PAC's gain moves
+by up to 0.3 dB with the timestep (`pss_minpts` 1000, 4000, 16000: 21.25,
+21.52, 21.42 dB at 100 Hz), and so does a finite difference of two PSS
+solutions; at `reltol=1e-6` both give 21.43 dB at every timestep.
 
-## Two more things found here
+## Found and fixed on the way
 
-* The transient residual check fails on node `cx` (C1's ESR node, near
-  0 V): the roundoff of C1's charge difference over a small timestep, about
-  1e-11 A, exceeds `abstol`, and the residual reference counts C1's net
-  current (dq/dt), not the large q/dt terms whose difference it is.  Every
-  transient with `maxstep` set stalls at the first switching cycle ("Timestep
-  too small"); PSS always sets it.  `buck.sim` and `check.py` turn the
-  residual check off (`nr_residualcheck=0`, as SPICE).
-* `pac ... writepss=1` writes two periods into `pac1.pss`: the converged
-  one, then the period integrated again to record the Jacobians (time goes
-  0 ... T twice).
+* The transient residual check stalled this circuit at node `cx` (C1's ESR
+  node, near 0 V) whenever `maxstep` was set, which PSS always does: the
+  roundoff of C1's charge difference over a small timestep (about
+  1e-11 A) exceeded `abstol`, and the reference counted C1's net current,
+  not the charges whose difference it is.  The residual tolerance now has a
+  floor of 16 eps alpha |q| (docs/cmd-options-nr.md).
+* `pac ... writepss=1` wrote two periods into `pac1.pss`: the converged
+  one, then the period integrated again to record the Jacobians.
+* A refactorization reuses an earlier timepoint's pivot order; where a
+  capacitance or conductance passes through zero (test_pac2.sim: C = 0 at
+  T/4) that gave garbage in the shoot's monodromy and the time-domain PAC.
+  Both now factor again with pivoting when KLU's pivot ratio drops below
+  1e-10.
+* With `tran_method="am"` and `tran_maxord` 3 or 4 the shoot's monodromy
+  (and the PNOISE adjoint) carried the Adams-Moulton G history on rows with
+  no charge, where it is zero but for roundoff, and AM3/AM4 amplify that
+  roundoff without bound (about 1e198 per 1000 steps).  The term is now
+  restricted to reactive rows (test_pac3.sim).

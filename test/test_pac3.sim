@@ -1,0 +1,66 @@
+Time-domain PAC (method="td") with Adams-Moulton order 3 on a mixer
+
+ground 0
+
+load "resistor.osdi"
+load "capacitor.osdi"
+load "inductor.osdi"
+load "gmix.va"
+
+model r resistor
+model c capacitor
+model l inductor
+model v vsource
+model gm gmix
+
+// LO-modulated conductance between RC and RLC sections. The source branch
+// rows and node lo have no charge: AM3 amplified the roundoff of its G
+// history there (coefficients -1.6 and 0.2, a root at -1.72) to about
+// 1e198 until that term was restricted to reactive rows.
+vlo (lo 0) v type="sine" sinedc=0 ampl=1 freq=1k
+vrf (rf 0) v dc=0 spur={0} smag=[1]
+r1 (rf a) r r=1k
+c1 (a 0) c c=100n
+m1 (a b lo 0) gm g0=1m
+l1 (b x) l l=10m
+r2 (x 0) r r=100
+c2 (b 0) c c=1u
+
+control
+  abort always
+  options tran_method="am" tran_maxord=3
+
+  // Reference: conversion matrix, exact here (G(t) has harmonics 0 and 1 only)
+  analysis pacfd pac tper=1m tstab=5m maxharm=20 truncharm=8 outharm={-2,-1,0,1,2} from=100 to=3k mode="lin" points=3
+  analysis pactd pac method="td" tper=1m tstab=5m maxharm=20 outharm={-2,-1,0,1,2} from=100 to=3k mode="lin" points=3
+
+  postprocess(PYTHON, "runme.py")
+endc
+
+embed "gmix.va" <<<FILE
+`include "constants.vams"
+`include "disciplines.vams"
+module gmix(a,b,lo,ref);
+  inout a,b,lo,ref;
+  electrical a,b,lo,ref;
+  (* type="instance" *) parameter real g0=1m;
+  analog begin
+    I(a,b) <+ g0*(1+0.5*V(lo,ref))*V(a,b);
+  end
+endmodule
+>>>FILE
+
+embed "runme.py" <<<FILE
+from vacask.rawfile import rawread
+import numpy as np
+import sys
+
+fd = rawread('pacfd.raw').get()
+td = rawread('pactd.raw').get()
+a = np.array([fd['b;%d' % h] for h in range(-2, 3)])
+b = np.array([td['b;%d' % h] for h in range(-2, 3)])
+ref = np.abs(a).max()
+delta = np.abs(a-b).max()/ref
+print("Max |td - fd| / max |fd| =", delta)
+sys.exit(not (np.isfinite(delta) and delta < 1e-3))
+>>>FILE

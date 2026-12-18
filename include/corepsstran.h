@@ -282,8 +282,16 @@ protected:
     // solve directly into phiHist_'s future slot, then advance()s it.
     virtual std::tuple<bool, double> onTimestepAccepted(double tSolve, double hk, Int order, ErrorConsumer& errors) override;
 
-private:
-    // Record of data needed for backward adjoint integration at each accepted step
+public:
+    // Record of one accepted step of the shoot, kept when trajectory capture
+    // is enabled: what the backward adjoint integration and the time-domain
+    // PAC need. Step k (k=1..N, at time t_k) is stored at index k-1. With it
+    // the shoot's own discretisation of C(t) dx/dt + G(t) x = u(t) reads
+    //
+    //   A_k x_k = sum_{p<order} (gammaC[p] C_{k-1-p} + gammaG[p] G_{k-1-p}) x_{k-1-p}
+    //             + u_k - sum_{p<order} gammaG[p] u_{k-1-p}
+    //
+    // C_0 is trajectoryC0(), G_0 is taken as 0 (as in the shoot).
     struct StepRecord {
         Vector<double> aData;    // raw A_k values (size nnz)
         Vector<double> cData;    // raw C_k values (size nnz)
@@ -291,7 +299,19 @@ private:
         Vector<double> gammaC;   // alpha * a[i]    — coefficient for C term (size order)
         Vector<double> gammaG;   // -(b[i] / b1)   — coefficient for G term (size order)
         Int            order;
+        double         t {0.0};  // time of the step's end point t_k
+        double         h {0.0};  // step size t_k - t_{k-1}
     };
+
+    // Trajectory captured by the last shoot with trajectory capture enabled
+    const std::vector<StepRecord>& trajectory() const { return trajectory_; };
+    // Reactive Jacobian C_0 at t=0 of the last shoot (raw nnz values)
+    // Row mask of the G history term (1: reactive equation, 0: not); the
+    // time-domain PAC applies it too
+    const Vector<double>& gHistRowMask() const { return gHistRowMask_; }
+    const Vector<double>& trajectoryC0() const { return c0Data_; };
+
+private:
 
     // Intermediate vector, holds one column of a C/G * Phi product before
     // it is scaled and accumulated into the new Phi.
@@ -302,6 +322,13 @@ private:
     // each time; a copy is taken into StepRecord for the accepted step.
     Vector<double> gammaC_;
     Vector<double> gammaG_;
+    // 1 for the rows (equations) that receive a reactive contribution, 0 for
+    // the others. The G history term of an Adams-Moulton step is the charge
+    // derivative of the past point, -(G x - u), and only exists on these
+    // rows: elsewhere it is 0 exactly but not in floating point, and AM3 and
+    // AM4 amplify that roundoff without bound (the root of their G history
+    // polynomial outside the unit circle).
+    Vector<double> gHistRowMask_;
 
     // Scratch RHS for computePsiT(), reused across calls and resized (not
     // reallocated - same size in, no-op) to n each time.
@@ -405,6 +432,8 @@ private:
 
     // Trajectory buffer populated during final shoot for adjoint monodromy integration
     std::vector<StepRecord> trajectory_;
+    // C_0 of the current shoot, captured by clearTrajectory()
+    Vector<double> c0Data_;
 
     // If true, gamma, C_k and A_k values are stored during the transient run. Needed for adjoint monodromy integration.
     bool captureTrajectory_;

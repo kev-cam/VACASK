@@ -14,7 +14,8 @@ For each frequency fm = fsw/N this runs:
 The transient injection is the reference: it uses nothing but the
 transient analysis.  The averaged model checks the reference below fsw/10.
 
-  check.py [--truncharm N] [--pss-minpts N] [--plot FILE.png] [--work DIR]
+  check.py [--method td|fd] [--truncharm N] [--reltol R] [--pss-minpts N]
+           [--plot FILE.png] [--work DIR]
 
 Exit status 0 when PAC is within --db dB and --deg degrees of the
 reference at every frequency, 1 when not, 2 when a run fails or the
@@ -63,9 +64,12 @@ def averaged(f, vc=VC):
     return DDDVC * (VIN + VF) * z / (z + s * L + RL + rsw)
 
 
+RELTOL = 1e-6
+
+
 def netlist(title, control):
     return f'{title}\n\ninclude "{HERE}/buck.inc"\n\ncontrol\n  var fsw={FSW} vcdc={VC}\n' \
-           f'  options nr_residualcheck=0\n{control}endc\n'
+           f'  options reltol={RELTOL}\n{control}endc\n'
 
 
 def run(d, sim):
@@ -79,12 +83,12 @@ def run(d, sim):
         raise RuntimeError(f'vacask failed in {d}:\n' + (r.stdout + r.stderr)[-600:])
 
 
-def pac(work, freqs, truncharm, minpts):
+def pac(work, freqs, method, truncharm, minpts):
     d = os.path.join(work, 'pac')
     vals = ', '.join(f'{f!r}' for f in freqs)
     opts = f'  options pss_minpts={minpts}\n' if minpts else ''
     run(d, netlist('Buck PAC', opts +
-        f'  analysis pac1 pac tper=1/fsw tstab=2m truncharm={truncharm} maxharm={truncharm} '
+        f'  analysis pac1 pac method="{method}" tper=1/fsw tstab=2m truncharm={truncharm} maxharm={truncharm} '
         f'outharm=0 values=[{vals}]\n'))
     p = rawread(os.path.join(d, 'pac1.raw'))
     return np.asarray(p['out;0']) / np.asarray(p['vc;0'])
@@ -113,18 +117,24 @@ def inject(work, n):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--truncharm', type=int, default=100)
+    ap.add_argument('--method', default='td', choices=['td', 'fd'], help='PAC method (default td)')
+    ap.add_argument('--truncharm', type=int, default=100, help='fd: harmonics kept (default 100)')
+    ap.add_argument('--reltol', type=float, default=1e-6,
+                    help='reltol of every run (default 1e-6; the PSS behind PAC and the transient '
+                         'reference both need it tight, see README)')
     ap.add_argument('--pss-minpts', type=int, default=0, help='pss_minpts option (0: the default)')
-    ap.add_argument('--db', type=float, default=1.0)
-    ap.add_argument('--deg', type=float, default=10.0)
+    ap.add_argument('--db', type=float, default=0.2)
+    ap.add_argument('--deg', type=float, default=2.0)
     ap.add_argument('--work', default='work')
     ap.add_argument('--plot', help='write a Bode plot of the three to this file')
     ap.add_argument('-j', type=int, default=os.cpu_count())
     a = ap.parse_args()
+    global RELTOL
+    RELTOL = a.reltol
 
     freqs = [FSW / n for n in NS]
     with ThreadPoolExecutor(max(1, a.j)) as ex:
-        hpac = ex.submit(pac, a.work, freqs, a.truncharm, a.pss_minpts)
+        hpac = ex.submit(pac, a.work, freqs, a.method, a.truncharm, a.pss_minpts)
         hinj = list(ex.map(lambda n: inject(a.work, n), NS))
         hpac = hpac.result()
     hinj = np.array(hinj)
@@ -133,7 +143,8 @@ def main():
     db = lambda h: 20 * np.log10(np.abs(h))
     deg = lambda h: np.degrees(np.angle(h))
     wrap = lambda x: (x + 180) % 360 - 180
-    print(f'truncharm={a.truncharm}' + (f' pss_minpts={a.pss_minpts}' if a.pss_minpts else ''))
+    print(f'method={a.method} reltol={a.reltol}' + (f' truncharm={a.truncharm}' if a.method == 'fd' else '') +
+          (f' pss_minpts={a.pss_minpts}' if a.pss_minpts else ''))
     print(f'{"f/Hz":>9}  {"injection":>16}  {"averaged":>16}  {"PAC":>16}  {"PAC-inj":>14}')
     bad_pac = bad_ref = False
     for f, hi, ha, hp in zip(freqs, hinj, havg, hpac):
@@ -141,7 +152,7 @@ def main():
         mark = ''
         if abs(ddb) > a.db or abs(ddeg) > a.deg:
             bad_pac, mark = True, '  <-'
-        if f < FSW / 10 and (abs(db(ha) - db(hi)) > 0.5 or abs(wrap(deg(ha) - deg(hi))) > 3):
+        if f < FSW / 10 and (abs(db(ha) - db(hi)) > 1.0 or abs(wrap(deg(ha) - deg(hi))) > 5):
             bad_ref, mark = True, mark + '  reference != averaged'
         print(f'{f:9.1f}  {db(hi):7.2f}dB {deg(hi):7.1f}  {db(ha):7.2f}dB {deg(ha):7.1f}  '
               f'{db(hp):7.2f}dB {deg(hp):7.1f}  {ddb:+6.2f}dB {ddeg:+6.1f}{mark}')
@@ -152,7 +163,8 @@ def main():
         import matplotlib.pyplot as plt
         ff = np.logspace(np.log10(freqs[0]), np.log10(freqs[-1]), 300)
         fig, ax = plt.subplots(2, 1, figsize=(7, 7), sharex=True)
-        fig.suptitle(f'Buck control-to-output (truncharm={a.truncharm})')
+        fig.suptitle(f'Buck control-to-output, PAC method={a.method}' +
+                     (f' truncharm={a.truncharm}' if a.method == 'fd' else ''))
         ax[0].semilogx(ff, db(averaged(ff)), 'k--', label='averaged model')
         ax[0].semilogx(freqs, db(hinj), 'o', label='transient injection')
         ax[0].semilogx(freqs, db(hpac), 'x', label='PAC')

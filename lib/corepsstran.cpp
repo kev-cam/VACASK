@@ -15,6 +15,10 @@
 
 namespace NAMESPACE {
 
+// Smallest pivot ratio (KLU's rcond estimate) accepted from a
+// refactorization of a timepoint's Jacobian
+static constexpr double refactorMinRcond = 1e-10;
+
 PssTranCore::PssTranCore(
     OutputDescriptorResolver& parentResolver,
     TranParameters& params,
@@ -63,6 +67,12 @@ bool PssTranCore::rebuild(ErrorConsumer& errors) {
     if (!scratchC_.rebuild(circuit.sparsityMap(), n, errors)) {
         errors.push(PssTranCScratchRebuild{});
         return false;
+    }
+
+    // Rows that keep a G history term (reactive equations), see corepsstran.h
+    gHistRowMask_.assign(n, 0.0);
+    for (decltype(n) i = 0; i < n; i++) {
+        gHistRowMask_[i] = circuit.hasReactiveContribution(i+1) ? 1.0 : 0.0;
     }
 
     // Size the q/qdot/Phi ring buffers for the worst-case order: they need
@@ -190,6 +200,7 @@ bool PssTranCore::clearTrajectory(ErrorConsumer& errors) {
     // target, so no zeroing needed first).
     std::copy(jacobian.axData(), jacobian.axData() + jacobian.nnz(), cHistData_.futureData());
     cHistData_.advance();
+    c0Data_.assign(jacobian.axData(), jacobian.axData() + jacobian.nnz());
     // Seed G_0 with zeros — G_0 unavailable at t=0 (no NR solve yet).
     // Already zeroed by the full-buffer reset above; just promote it.
     gHistData_.advance();
@@ -232,6 +243,14 @@ std::tuple<bool, double> PssTranCore::onTimestepAccepted(double tSolve, double h
             if (!lastAlrSolver_->refactor(errors)) {
                 // Failed, try again by fully factoring
                 forceFullFactorization = true;
+            } else {
+                // The refactorization keeps an earlier timepoint's pivot order,
+                // which can be poor now (a capacitance or conductance passing
+                // through zero): factor again with pivoting then
+                auto [rcOk, rc] = lastAlrSolver_->rcond(errors);
+                if (!rcOk || !(rc > refactorMinRcond)) {
+                    forceFullFactorization = true;
+                }
             }
         }
         if (forceFullFactorization || !lastAlrSolver_->isFactored()) {
@@ -342,6 +361,9 @@ std::tuple<bool, double> PssTranCore::onTimestepAccepted(double tSolve, double h
                         errors.push(PssTranGPhiProductFailed{tSolve, j});
                         return std::make_tuple(false, 0);
                     }
+                    for (decltype(n) i = 0; i < n; i++) {
+                        rhs_colbuf[i] *= gHistRowMask_[i];
+                    }
                     rhs_col.addScaled(rhsColBufView, gammaG_[p]);
                 }
             }
@@ -379,6 +401,8 @@ std::tuple<bool, double> PssTranCore::onTimestepAccepted(double tSolve, double h
             rec.gammaC = gammaC_;
             rec.gammaG = gammaG_;
             rec.order  = order;
+            rec.t      = tSolve;
+            rec.h      = hk;
             trajectory_.push_back(std::move(rec));
         }
 
@@ -529,6 +553,12 @@ bool PssTranCore::integrateAdjointMonodromy(DenseMatrix<double>& Omega, ErrorCon
             if (!scratchASolver.refactor(errors)) {
                 // Failed, try again by fully factoring
                 forceFullFactorization = true;
+            } else {
+                // As in onTimestepAccepted(): re-pivot when the old pivot order is poor
+                auto [rcOk, rc] = scratchASolver.rcond(errors);
+                if (!rcOk || !(rc > refactorMinRcond)) {
+                    forceFullFactorization = true;
+                }
             }
         }
         if (forceFullFactorization || !scratchASolver.isFactored()) {
@@ -577,6 +607,8 @@ bool PssTranCore::integrateAdjointMonodromy(DenseMatrix<double>& Omega, ErrorCon
                     for (decltype(n) row = 0; row < n; row++) rhs.at(row, j) += gC * rhs_col[row];
                 }
                 if (gG != 0.0) {
+                    // Transpose of the masked forward term: G^T D omega
+                    for (decltype(n) row = 0; row < n; row++) om_col[row] *= gHistRowMask_[row];
                     if (!scratchG.tproduct(om_col.data(), rhs_col.data())) {
                         errors.push(PssTranGTProductFailed{k, i});
                         return false;

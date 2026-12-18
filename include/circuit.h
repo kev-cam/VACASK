@@ -465,6 +465,10 @@ public:
         auto at = reactiveResidualContribCount[n->unknownIndex()];
         reactiveResidualContribCount[n->unknownIndex()] = at<2 ? at+1 : at;
     };
+    // Does equation ndx (0 = ground) receive a reactive (charge or flux) contribution?
+    bool hasReactiveContribution(EquationIndex ndx) const {
+        return reactiveResidualContribCount[ndx]>0;
+    }
     bool checkDcResidual(EquationIndex ndx) {
         return resistiveResidualContribCount[ndx]>1;
     }

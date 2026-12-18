@@ -39,6 +39,47 @@ analysis name pac [parameters]
 
 The response at harmonic $h$ is observed at the frequency $f + h/T$.
 
+## Time-domain method (`method="td"`)
+
+The conversion matrix above represents the Jacobians by their Fourier series
+truncated at `truncharm`. For a switching circuit, such as a power converter,
+that is not enough at any affordable `truncharm`: a switch's conductance is a
+pulse train whose truncated series rings (Gibbs) through the off interval, and
+the result does not converge as `truncharm` grows (`demo/buck`: +10.5 dB with
+the sign inverted at `truncharm=100`, -13 dB at 200, -1.1 dB at 400).
+
+With `method="td"` VACASK solves the linear periodically time-varying system
+
+$$\frac{d}{dt}\left(C(t)\,x\right) + G(t)\,x = U e^{j\omega t}$$
+
+in the time domain instead, on the timepoints and with the integration
+formula of the PSS shoot itself:
+
+1. The final shoot of the PSS keeps $G_k$, $C_k$ and the integration
+   coefficients of every accepted timepoint.
+2. A pass over the period from $x_0=0$, driven by the excitation, gives
+   $x_N = p$. Since $x_N = \Phi_T x_0 + p$ for any $x_0$, where $\Phi_T$ is
+   the monodromy matrix of the shoot, the periodicity condition
+   $x(T) = e^{j\omega T} x(0)$ becomes $(e^{j\omega T} I - \Phi_T)\,x_0 = p$.
+3. A second pass from that $x_0$ gives $x$ at every timepoint. The output
+   at harmonic $h$ is $\frac{1}{T}\int_0^T x(t) e^{-j(\omega + h\omega_0)t}dt$
+   with $x$ linear between timepoints.
+
+Nothing is truncated, so a hard switch is what it is at each timepoint. The
+cost is two passes over the period per frequency (one sparse factorization
+and solve per timepoint each) plus one dense $n \times n$ solve; the PSS
+already forms $\Phi_T$. On `demo/sc/lpfilter.sim` it takes 0.3 s where the
+conversion matrix with `truncharm=60` takes 12 s, and agrees with a
+transient injection to 0.001 dB where the conversion matrix is 0.1 dB off. `truncharm` only bounds the
+harmonics that can be excited and observed; it does not affect accuracy.
+
+The accuracy is that of the PSS: the timestep and, for a switching circuit,
+the tolerance. A PSS converged at the default `reltol=1e-3` can move the
+switching instants enough to change a converter's small-signal gain by a few
+tenths of a dB; `demo/buck` uses `reltol=1e-6`, where `method="td"` agrees
+with a transient injection to 0.01 dB up to fsw/4 (0.06 dB at fsw/3). The step size is set as for PSS
+(`pss_minpts`, `maxharm`, `maxacfreq`).
+
 ## Small-signal excitation
 
 Each independent source injects excitation at the harmonics listed in its `spur` parameter,
@@ -64,7 +105,8 @@ The following parameters are specific to `pac`:
 | `truncharm` | integer | `10` | Number of harmonics kept beyond DC. The conversion matrix has $2\,\text{truncharm}+1$ harmonics per unknown, and the Jacobian's Fourier series is truncated beyond this order. Must be >=0. It must be smaller than half the number of time points of the recorded period, see [Choosing truncharm](#choosing-truncharm). |
 | `outharm` | integer or integer vector | `{}` | Output harmonic(s) to observe, given as signed integer harmonic numbers in the range $-\text{truncharm},\ldots,\text{truncharm}$. Default `{}` selects all harmonics. A frequency cannot be used because the period is not known before the PSS is solved. The selection cannot change between the points of a parameter sweep. |
 | `write` | boolean | `1` | Write the small-signal results to a file. |
-| `solver` | string | `""` | Linear solver for the complex conversion-matrix solve, overriding the `qpsmsigsolver` option. See [Linear Solver Selection](cmd-options-solver.md). |
+| `method` | string | `"fd"` | `"fd"`: conversion matrix from the truncated Fourier series of the Jacobians. `"td"`: time-domain solve on the PSS timepoints, see [Time-domain method](#time-domain-method-methodtd). Use `"td"` for switching circuits. |
+| `solver` | string | `""` | Linear solver for the complex conversion-matrix solve, overriding the `qpsmsigsolver` option. See [Linear Solver Selection](cmd-options-solver.md). Not used by `method="td"`. |
 
 `pac` exposes the following parameters of the [periodic steady-state analysis](cmd-analysis-pss.md)
 with the same meaning: `tper`, `oscillator`, `tstab`, `stabstep`, `icmode`, `ic`, `nodeset`,
@@ -175,6 +217,13 @@ endmodule
 
 ```text
 analysis pac1 pac tper=10u truncharm=60 outharm=0 from=10 to=50k mode="dec" points=5
+```
+
+**Switching power converter, time-domain method (see `demo/buck`):**
+
+```text
+options reltol=1e-6
+analysis pac1 pac method="td" tper=1/fsw tstab=2m outharm=0 from=100 to=100k mode="dec" points=10
 ```
 
 **Reuse a stored PSS solution:**

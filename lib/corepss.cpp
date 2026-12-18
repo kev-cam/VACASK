@@ -378,7 +378,7 @@ bool PssCore::runShoot(ErrorConsumer& errors) {
 // ----------------------------------------------------------------
 
 // Called after rebuild()
-bool PssCore::evaluate(bool atIc, bool noiseModulation, int nPts, ErrorConsumer& errors) {
+bool PssCore::evaluate(bool atIc, bool noiseModulation, int nPts, ErrorConsumer& errors, bool captureTrajectory) {
     double T0;
     if (atIc) {
         // A list cannot supply a period, so ic must name a stored solution
@@ -450,8 +450,11 @@ bool PssCore::evaluate(bool atIc, bool noiseModulation, int nPts, ErrorConsumer&
         errors.push(PssShootingTranFailed{});
         return false;
     }
-    params.shootParams.write = params.write;
-    if (params.adjoint) {
+    // After a solved PSS (atIc false) run() has written the converged period
+    // already; writing this one too would append a second period to the
+    // same output.
+    params.shootParams.write = atIc ? params.write : 0;
+    if (params.adjoint || captureTrajectory) {
         pssTran_.enableTrajectoryCapture();
     }
 

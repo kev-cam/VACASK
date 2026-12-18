@@ -64,6 +64,13 @@ typedef struct PACParameters {
                          // solver (op-core solver) is exposed as pssopsolver,
                          // since "solver" here names PAC's own solver.
     Id solver {};        // Linear solver to use, overrides qpsmsigsolver option
+    Id method {};        // "fd" (default): conversion matrix from the Fourier
+                         // series of the Jacobians, truncated at truncharm.
+                         // "td": solve the linear periodically time-varying
+                         // system in the time domain on the PSS shoot's own
+                         // timepoints and integration formula, with
+                         // x(T) = exp(j w T) x(0). No truncation of the
+                         // Jacobians; for hard-switching circuits.
 
     PACParameters();
 } PACParameters;
@@ -98,6 +105,16 @@ SIMPLE_ERRORCLASS(PacSolutionNotFinite, "Solution component is not finite.");
 SIMPLE_ERRORCLASS(PacBadFrequency, "Frequency value cannot be converted to real.");
 
 SIMPLE_ERRORCLASS(PacSweepSetupFailed, "Failed to set up the PAC frequency sweep.");
+SIMPLE_ERRORCLASS(PacTdNoTrajectory, "Time-domain PAC: the PSS shoot captured no timepoints.");
+SIMPLE_ERRORCLASS(PacTdSetupFailed, "Time-domain PAC: failed to set up the sparse matrices.");
+SIMPLE_ERRORCLASS(PacTdFactorizationFailed, "Time-domain PAC: factorization of a timepoint's Jacobian failed.");
+SIMPLE_ERRORCLASS(PacTdProductFailed, "Time-domain PAC: matrix-vector product failed.");
+SIMPLE_ERRORCLASS(PacTdPeriodicSolveFailed, "Time-domain PAC: the periodicity condition (exp(j w T) I - Phi) x0 = p is singular.");
+ERRORCLASS(PacBadMethod)
+    Id method;
+    PacBadMethod(Id method) : method(method) {}
+    std::string format() const { return "Unknown PAC method '" + std::string(method) + "', expected \"fd\" or \"td\"."; }
+END_ERRORCLASS(PacBadMethod);
 
 SIMPLE_ERRORCLASS(PacSweepComputeFailed, "PAC sweep point computation failed.");
 
@@ -214,7 +231,27 @@ public:
         const Vector<Real>& omega
     );
 
+    static Id methodFd;
+    static Id methodTd;
+
 protected:
+    // Time-domain PAC at probe frequency f (Hz): fills pacSolution's output
+    // sideband rows. See PACParameters::method.
+    bool tdSolve(Real f, ErrorConsumer& errors);
+    // One forward pass over the shoot's timepoints from x0 (n-vectors, real
+    // and imaginary part). Leaves x_N in xRe/xIm. With accumulate, adds the
+    // output sideband integrals to tdOut_.
+    bool tdSweep(Real f, Vector<double>& xRe, Vector<double>& xIm, bool accumulate, ErrorConsumer& errors);
+    // Add scale times the excitation vector at time t (probe f) to re/im
+    void tdAddExcitation(Real f, double t, double scale, Vector<double>& re, Vector<double>& im) const;
+    bool td_ {false};
+    CSCRealMatrix tdA_;      // A_k, factored at each timepoint
+    CSCRealMatrix tdM_;      // C_k or G_k for products
+    std::unique_ptr<RealSparseSolver> tdSolver_;
+    Vector<Vector<double>> tdHistRe_, tdHistIm_;  // x_k ring buffers
+    Vector<double> tdRhs_, tdTmp_;
+    Vector<Complex> tdOut_;  // output sideband integrals, outHarmRows.size() blocks of n
+
     // Collect excitations
     bool collectExcitations(ErrorConsumer& errors);
 
