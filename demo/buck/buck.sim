@@ -1,0 +1,13 @@
+Buck converter, control-to-output response with PSS + PAC
+
+include "buck.inc"
+
+control
+  var fsw=200k vcdc=0.4
+  // The residual check fails on node cx (C1's ESR node, near 0 V): the
+  // roundoff of C1's charge difference over a small timestep (about 1e-11 A)
+  // exceeds abstol and nothing raises the reference there.  SPICE does
+  // not check residuals; turn it off for this circuit.
+  options nr_residualcheck=0
+  analysis pac1 pac tper=1/fsw tstab=2m truncharm=100 maxharm=100 outharm=0 from=100 to=100k mode="dec" points=10 writepss=1
+endc

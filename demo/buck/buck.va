@@ -1,0 +1,53 @@
+// Devices for the buck converter demo, each a smooth version of an ideal
+// piecewise-linear element (the kind SIMPLIS uses): the switch's
+// conductance follows its gate, the diode is an on-resistance above vf
+// with a softplus knee, the comparator a tanh edge.
+
+`include "constants.vams"
+`include "disciplines.vams"
+
+// Switch whose conductance follows the gate voltage linearly between
+// 0 (off) and 1 (on): the edge is as smooth as the gate drive.
+module gsw(p, n, g);
+    inout p, n, g;
+    electrical p, n, g;
+    (*type="instance"*) parameter real ron = 10m from (0:inf);
+    (*type="instance"*) parameter real roff = 1M from (0:inf);
+    real a;
+    analog begin
+        a = V(g);
+        if (a < 0) a = 0;
+        if (a > 1) a = 1;
+        I(p, n) <+ (1/roff + (1/ron - 1/roff) * a) * V(p, n);
+    end
+endmodule
+
+// PWM comparator: 1 while vc > ramp, a tanh edge of width w volts.
+module pwmcmp(out, vc, ramp);
+    inout out, vc, ramp;
+    electrical out, vc, ramp;
+    (*type="instance"*) parameter real w = 0.01 from (0:inf);
+    analog begin
+        V(out) <+ 0.5 * (1 + tanh((V(vc) - V(ramp)) / w));
+    end
+endmodule
+
+// Diode as a smoothed piecewise-linear element: off conductance goff,
+// on resistance ron above vf, a softplus knee vs volts wide.
+module pwldio(a, c);
+    inout a, c;
+    electrical a, c;
+    (*type="instance"*) parameter real ron = 10m from (0:inf);
+    (*type="instance"*) parameter real goff = 1u from [0:inf);
+    (*type="instance"*) parameter real vf = 0.4;
+    (*type="instance"*) parameter real vs = 0.01 from (0:inf);
+    real x, sp;
+    analog begin
+        x = (V(a, c) - vf) / vs;
+        if (x > 30)
+            sp = x;
+        else
+            sp = ln(1 + exp(x));
+        I(a, c) <+ vs * sp / ron + goff * V(a, c);
+    end
+endmodule
