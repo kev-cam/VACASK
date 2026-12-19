@@ -1,0 +1,19 @@
+Buck converter, closed loop: loop gain by PSS + time-domain PAC
+
+include "loop.inc"
+
+control
+  var fsw=200k
+  // The switching instants, and with them the small-signal gain, are only
+  // as accurate as the PSS: tighten reltol for a switching circuit.
+  options reltol=1e-6
+  // Loop gain T = -out;0 / x;0, in Surfer: spectrum_ratio_add pac1.raw -out[0] x[0]
+  // No operating point: at t=0 the ramp is at 0 V and the switch must be
+  // partly on, deep in the comparator's tanh behind the 1e5 amplifier, and
+  // Newton does not find it.  Start instead from the capacitors' voltages
+  // at regulation (C1 at 4.8 V; the compensator at V(n) = 1 V, V(vc) =
+  // 0.41 V for the duty cycle) and let tstab settle the rest.
+  analysis pac1 pac method="td" tper=1/fsw tstab=2m icmode="uic" \
+    ic={"out", 4.8, "cx", 4.8, "x", 4.8, "n3", 4.8, "n", 1, "n2", 1, "vc", 0.41} \
+    outharm=0 from=100 to=100k mode="dec" points=10 writepss=1
+endc

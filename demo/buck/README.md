@@ -1,14 +1,19 @@
-# Buck converter: PSS + PAC against transient injection
+# Buck converter: PSS + PAC against transient injection, open and closed loop
 
 The small-signal response of a switching power stage (control-to-output,
 loop gain, output impedance) has no DC operating point to linearize
 around.  SIMPLIS gets it from a periodic operating point and an AC
 analysis around it; VACASK's equivalent is `pss` (shooting) followed by
-`pac`.  This demo checks VACASK's answer on an open-loop buck converter.
+`pac`.  This demo checks VACASK's answer on a buck converter: its
+control-to-output response open loop, and its loop gain closed loop (see
+"Closed loop" below).
 
-* `buck.inc` -- 12 V in, 200 kHz trailing-edge PWM (1 V ramp), 10 uH with
-  20 mOhm, 100 uF with 50 mOhm ESR, 1 Ohm load: about 4.8 V out, duty cycle
-  0.41, continuous conduction, LC resonance near 5 kHz.
+* `stage.inc` -- the power stage: 12 V in, 200 kHz trailing-edge PWM (1 V
+  ramp), 10 uH with 20 mOhm, 100 uF with 50 mOhm ESR, 1 Ohm load: about
+  4.8 V out, duty cycle 0.41, continuous conduction, LC resonance near
+  5 kHz.
+* `buck.inc` -- open loop: the stage with its control voltage `vc` from a
+  source, which carries the PAC excitation.
 * `buck.va` -- a switch whose conductance follows its gate, a diode that is
   an on-resistance above `vf` with a smooth knee, and a comparator with a
   `tanh` edge.  Smooth stand-ins for the piecewise-linear elements SIMPLIS
@@ -33,6 +38,52 @@ reference everywhere, 1 when it is not, 2 when a run fails or the
 reference disagrees with the averaged model (1 dB / 5 degrees below
 fsw/10; the averaged model leaves out some losses and is 0.5 dB off at the
 resonance).  About 55 s on 20 cores, most of it the transient injections.
+
+## Closed loop: the loop gain
+
+* `stage.inc` -- the power stage, shared: `buck.inc` drives its control
+  voltage from a source (open loop), `loop.inc` from a type-III
+  compensator around an error amplifier (gain 1e5, 1 V reference), which
+  regulates the output to 4.8 V.  The compensator's zeros are at 2.5 kHz
+  (below the LC resonance), its poles at 33 kHz (the ESR zero) and 99 kHz
+  (fsw/2).
+* `vinj`, a voltage source in series with the loop between `out` and the
+  compensator's input `x`, is Middlebrook's injection: 0 V for the
+  operating point, the PAC excitation for the small signal.  The loop is
+  driven from `x` and returns at `out`, so the loop gain is
+  T = -V(out)/V(x) = -`out;0`/`x;0`.
+* `loop.sim` -- PSS + time-domain PAC of the loop gain, 100 Hz to 100 kHz,
+  about 3 s.  In Surfer's spectrum pane: `spectrum_table_add pac1.raw`,
+  `spectrum_ratio_add pac1.raw -out[0] x[0]`, `spectrum_margins on` (the
+  Bode plot with the phase margin at the 0 dB crossing and the gain margin
+  at -180 deg).
+* `check_loop.py` -- PAC against a transient injection (a 5 mV sine on
+  `vinj`, T = -V(out)/V(x) from the Fourier coefficients), and against
+  Gvc H: the open-loop control-to-output (buck.inc's PAC at the loop's
+  control voltage) times the compensator's transfer function.  Then the
+  margins from PAC on a sweep of 10 points a decade, and from the averaged
+  model.  About 50 s.
+
+The PSS does not start from an operating point: at t=0 the ramp is at 0 V,
+the switch must be partly on, deep in the comparator's tanh behind the
+1e5 amplifier, and Newton does not find that (a nodeset does not help).
+`icmode="uic"` with the capacitors' voltages at regulation does, and the
+stabilisation transient settles the rest.
+
+Results (reltol 1e-6): the time-domain PAC agrees with the transient
+injection to 0.00 dB / 0.0 deg from 100 Hz to 50 kHz and to 0.08 dB /
+0.4 deg at 66.7 kHz (fsw/3).  The loop crosses 0 dB at 18.4 kHz with
+74.0 deg of phase margin, and its phase does not reach -180 deg below
+fsw/2 (-141 deg at 100 kHz).  The averaged model times the compensator
+puts the crossover at 19.5 kHz (73.8 deg).
+
+Gvc H is 0.57 dB above the measured loop gain at every frequency below
+the resonance.  In the closed loop the control voltage carries the
+compensator's share of the output ripple (53 mV peak to peak, falling at
+the PWM edge at about a fifth of the ramp's slope), and that changes the
+modulator's gain; the open-loop Gvc, driven from a clean source, has no
+such ripple.  Neither has the averaged model: it is the kind of effect
+that needs the switching waveforms, which PSS + PAC has and SIMPLIS has.
 
 ## Results
 
